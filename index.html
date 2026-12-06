@@ -61,8 +61,7 @@ dialog::backdrop{background:rgba(20,22,58,.55)}
 <div class="relative z-30 bg-dark text-white text-[13px]">
   <div class="max-w-[1240px] mx-auto px-4 py-2 flex flex-wrap items-center gap-x-4 gap-y-1">
     <span class="opacity-80"><span class="ms text-[16px]">science</span> Prototipo</span>
-    <span id="sess" class="opacity-90"></span>
-    <button data-act="accounts" class="underline">Cambiar cuenta</button>
+    <span id="sess" class="hidden"></span>
     <button data-act="tutorial" id="tutlink" class="underline">Ver tutorial</button>
     <button data-act="reset" class="ml-auto underline opacity-80 hover:opacity-100">Reiniciar demo</button>
   </div>
@@ -175,7 +174,7 @@ function navItems(){if(!ME())return[];return isF()?[['inicio','Inicio','home','I
 function paintNav(view){const N=navItems(),u=ME();$('#nav').style.display='';
  $('#nav').innerHTML=N.map(([h,l])=>`<a href="#${h}" class="navlink ${view===h?'on':''}">${l}</a>`).join('');
  const b=$('#bnav');b.innerHTML=N.map(([h,l,i,sh])=>`<a href="#${h}" class="flex flex-col items-center justify-center text-[11px] gap-0.5 ${view===h?'text-primary font-semibold':'text-muted'}"><span class="ms ${view===h?'fill':''}">${i}</span>${sh}</a>`).join('');b.style.gridTemplateColumns=`repeat(${N.length||1},minmax(0,1fr))`;b.style.display=u?'':'none';
- $('#bellwrap').style.display=u?'':'none';$('#pubwrap').style.display=u&&!isF()?'':'none';$('#tutlink').style.display=u?'':'none';
+ $('#bellwrap').style.display=u?'':'none';$('#pubwrap').style.display=u&&!isF()?'':'none';
  $('#modesw').innerHTML=u&&u.type==='ambos'?`<div class="flex items-center bg-low rounded-full p-1 text-xs font-semibold" role="group" aria-label="Modo de la cuenta"><button data-act="mode" data-v="freelancer" aria-pressed="${isF()}" class="px-3 py-1.5 rounded-full ${isF()?'bg-primary text-white':'text-muted'}">Freelancer</button><button data-act="mode" data-v="cliente" aria-pressed="${!isF()}" class="px-3 py-1.5 rounded-full ${!isF()?'bg-primary text-white':'text-muted'}">Cliente</button></div>`:'';
  $('#me').outerHTML=u?`<button id="me" data-act="accounts" title="${esc(u.name)}" aria-label="Cuenta: ${esc(u.name)}" class="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm" style="background:${isF()?'linear-gradient(135deg,#4c1d95,#c084fc)':'linear-gradient(135deg,#1e3a8a,#2B4FE0)'}">${esc(u.name.split(' ').map(w=>w[0]).join('').slice(0,2))}</button>`:'<div id="me"></div>';
  $('#sess').innerHTML=u?`Sesión: <b>${esc(u.name)}</b> · ${u.type==='ambos'?'Modo '+(isF()?'Freelancer':'Cliente'):TYPEL[u.type]}`:'Sin sesión iniciada';
@@ -357,7 +356,7 @@ V.contratos=()=>{const W=wal(FID()||'_'),C=MYC(),act=C.filter(c=>c.status==='act
   <form data-form="withdraw" class="mt-4 flex flex-col gap-2"><label class="text-sm font-semibold">Método de retiro<select name="m" class="inp mt-1">${(ME().pay&&ME().pay.length?ME().pay:['Pago Móvil','Zelle','Binance (USDT)','Transferencia']).map(x=>`<option>${esc(x)}</option>`).join('')}</select></label><label class="text-sm font-semibold">Monto<input name="a" type="number" min="1" step="0.01" max="${W.disp}" value="${W.disp}" class="inp mt-1"></label><button class="btn btn-p" ${W.disp<=0?'disabled':''}><span class="ms">payments</span>Retirar</button></form>
   ${W.hist.length?`<p class="text-sm font-semibold mt-4">Retiros</p>${W.hist.map(h=>`<p class="text-sm flex justify-between"><span>${esc(h.m)}</span><span>${money(h.a)}</span></p>`).join('')}`:''}</div>`
   :`<div class="card p-5"><p class="text-sm text-muted">Fondos depositados en garantía</p><p class="font-display font-extrabold text-3xl mt-1">${money(escrow())}</p><p class="text-sm text-muted mt-2">Solo se liberan cuando apruebas la entrega. Si no respondes en 7 días se liberan automáticamente; te avisamos antes.</p></div>`}
-  <div class="card p-5 text-sm"><p class="font-semibold flex gap-1 items-center"><span class="ms text-primary">tips_and_updates</span>Prueba el flujo</p><ol class="list-decimal ml-5 mt-2 text-muted flex flex-col gap-1"><li>Como Valeria (freelancer), sube una entrega del Comercial.</li><li>Toca "Cambiar cuenta" arriba y entra como Caracas Films para aprobar o pedir cambios.</li><li>Como Caracas Films, deposita la siguiente etapa o cancela el Videoclip.</li><li>Vuelve a Valeria y simula días hasta la liberación automática.</li></ol></div>
+  <div class="card p-5 text-sm"><p class="font-semibold flex gap-1 items-center"><span class="ms text-primary">tips_and_updates</span>Prueba el flujo</p><ol class="list-decimal ml-5 mt-2 text-muted flex flex-col gap-1"><li>Como Valeria (freelancer), sube una entrega del Comercial.</li><li>Toca tu foto de perfil (arriba a la derecha) y entra como Caracas Films para aprobar o pedir cambios.</li><li>Como Caracas Films, deposita la siguiente etapa o cancela el Videoclip.</li><li>Vuelve a Valeria y simula días hasta la liberación automática.</li></ol></div>
  </aside></div>`};
 
 let upFiles=[],cancelRes=null,rateSel={v:null,tags:[]};
@@ -714,7 +713,7 @@ function admLog(){const q=nrm(S.alq||''),L=S.audit.filter(a=>!q||nrm(a.who+' '+a
  <div class="card mt-4">${L.slice(0,200).map(a=>`<div class="p-3 text-sm flex flex-wrap gap-x-3 border-b border-line last:border-0"><span class="text-muted w-32 shrink-0">${fdt(a.t)}</span><b>${esc(a.who)}</b><span class="flex-1 min-w-[200px]">${esc(a.what)}${a.target?` <span class="text-muted">· ${esc(a.target)}</span>`:''}</span></div>`).join('')||'<p class="p-6 text-muted">Sin registros.</p>'}</div><p class="text-xs text-muted mt-2">El registro no se puede editar ni borrar desde el panel.</p>`)}
 function adminRender(h){const s=STAFF();let html;
  if(!s)html=admLogin();else if(h.startsWith('admin-caso-'))html=admCase(h.slice(11));else if(h==='admin-usuarios'&&can('usuarios'))html=admUsers();else if(h==='admin-pagos'&&can('pagos'))html=admPay();else if(h==='admin-equipo'&&can('equipo'))html=admTeam();else if(h==='admin-registro'&&can('registro'))html=admLog();else html=can('casos')?admInbox():admUsers();
- $('#app').innerHTML=html;['#nav','#bnav','#bellwrap','#pubwrap','#modesw','#me','#tutlink'].forEach(x=>{const e=$(x);if(e)e.style.display='none'});$('#sess').innerHTML=s?`Panel administrativo · <b>${esc(s.name)}</b> · ${ROLES_STAFF[s.role].n}`:'Panel administrativo';
+ $('#app').innerHTML=html;['#nav','#bnav','#bellwrap','#pubwrap','#modesw','#me'].forEach(x=>{const e=$(x);if(e)e.style.display='none'});$('#sess').innerHTML=s?`Panel administrativo · <b>${esc(s.name)}</b> · ${ROLES_STAFF[s.role].n}`:'Panel administrativo';
  const f=$('form[data-form=adec]');if(f){const k=S.cases.find(x=>x.id===f.dataset.id),amt=amtOf(S.contracts.find(x=>x.id===k.cid)),up=()=>{const r=decCalc(f,amt);$('#apct').style.display=r.d==='parcial'?'':'none';$('#aprev').textContent=`Al cliente ${money(r.toC)} · al talento ${money(r.toF)}`;$('#ago').textContent=Math.max(r.toC,r.toF)>LIMIT?'Enviar a aprobación':'Aplicar decisión'};f.addEventListener('input',up);f.addEventListener('change',up);up()}}
 function decCalc(f,amt){const d=f.querySelector('[name=d]:checked').value,p=Math.min(99,Math.max(1,+f.pct.value||50)),toC=d==='total'?amt:d==='parcial'?Math.round(amt*p)/100:0,toF=d==='liberar'?amt:d==='parcial'?Math.round((amt-toC)*100)/100:0;return{d,toC,toF}}
 const ADMF=['admsetup','admlogin','admjoin','aassign','amsg','adec','ainvite','aq','alq'];
@@ -761,7 +760,7 @@ document.addEventListener('click',e=>{
  case 'regcancel':S.reg=null;after('','bienvenida');break;
  case 'regback':{const f=$('form[data-form=reg]');if(f)readReg(f);reg().step=Math.max(0,reg().step-1);reg().err={};render();scrollTo(0,0);break}
  case 'regdone':createAccount(v);break;
- case 'tutorial':startTut();break;
+ case 'tutorial':if(!ME()){toast('Crea tu cuenta o entra con una para ver el tutorial');break}startTut();break;
  case 'admout':audit('Salió del panel');S.staffUid=null;after('Saliste del panel','inicio');break;
  case 'af':S.af=v;after();break;
  case 'atab':S.atab=v;after();break;
