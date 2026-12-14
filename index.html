@@ -37,6 +37,7 @@ h1,h2,h3,h4{font-family:Mulish,sans-serif}
 input,textarea,select{color:#14163A!important;-webkit-text-fill-color:#14163A;caret-color:#2B4FE0}
 input::placeholder,textarea::placeholder{color:#7A7D9C!important;-webkit-text-fill-color:#7A7D9C;opacity:1}
 dialog{color:#14163A;background:#fff;margin:auto;overflow-y:auto}
+#modal[open]{position:fixed;inset:0;z-index:60}
 option{color:#14163A;background:#fff}
 .inp:focus,.btn:focus-visible,select:focus{outline:2px solid #2B4FE0;outline-offset:1px;border-color:#2B4FE0}
 .ph{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.85)}
@@ -49,6 +50,8 @@ option{color:#14163A;background:#fff}
 .step{width:32px;height:32px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-weight:700}
 dialog::backdrop{background:rgba(20,22,58,.55)}
 @media(max-width:1023px){body{padding-bottom:72px}}
+
+.bot-hl{outline:3px solid #7B5CF0!important;outline-offset:4px;border-radius:12px;animation:bothl 1.2s ease-in-out 3}@keyframes bothl{50%{outline-color:#c4b5fd}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -97,12 +100,30 @@ dialog::backdrop{background:rgba(20,22,58,.55)}
 
 <nav id="bnav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-line grid h-16" aria-label="Navegación móvil"></nav>
 
-<dialog id="modal" class="rounded-2xl p-0 w-[560px] max-w-[94vw] max-h-[90vh]"><div id="mbody" class="p-6"></div></dialog>
+<div id="mback" class="hidden fixed inset-0 z-[55]" style="background:rgba(20,22,58,.55)"></div>
+<dialog id="modal" class="rounded-2xl p-0 w-[560px] max-w-[94vw] max-h-[90vh] shadow-2xl"><div id="mbody" class="p-6"></div></dialog>
+<button id="botbtn" aria-expanded="false" aria-controls="botbox" class="fixed right-4 bottom-20 lg:bottom-6 z-40 btn btn-p shadow-lg !min-h-[52px] !px-5"><span class="ms">support_agent</span>Ayuda<span id="botdot" class="hidden w-2.5 h-2.5 rounded-full bg-warning"></span></button>
+<section id="botbox" class="hidden fixed right-4 bottom-36 lg:bottom-24 z-40 w-[380px] max-w-[calc(100vw-32px)] h-[560px] max-h-[70vh] card flex flex-col overflow-hidden" aria-label="Asistente FilmWork">
+ <header class="flex items-center gap-3 p-3 text-white" style="background:linear-gradient(120deg,#2B4FE0,#7B5CF0)"><span class="w-9 h-9 rounded-full bg-white text-primary font-script text-xl flex items-center justify-center">Fw</span><div class="flex-1"><b class="font-display">Asistente FilmWork</b><p class="text-xs opacity-90">Te guío paso a paso</p></div><button id="botclose" aria-label="Cerrar asistente" class="w-9 h-9 rounded-full hover:bg-white/20 flex items-center justify-center"><span class="ms">close</span></button></header>
+ <div id="botmsgs" class="flex-1 overflow-y-auto p-3 flex flex-col gap-2" aria-live="polite"></div>
+ <form id="botform" class="p-2 border-t border-line flex gap-2"><input id="botin" name="q" class="inp !py-2" placeholder="Escribe tu pregunta…" autocomplete="off" aria-label="Escribe tu pregunta"><button class="btn btn-p !min-h-[42px] !px-3" aria-label="Enviar"><span class="ms">send</span></button></form>
+</section>
+<div id="sim" class="hidden fixed inset-0 z-[65] pointer-events-none"></div>
 <div id="tut" class="hidden fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="Tutorial"></div>
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-24 lg:bottom-8 z-50 bg-dark text-white px-5 py-3 rounded-full text-sm shadow-lg opacity-0 pointer-events-none"></div>
 
 <script>
 {
+/* ===================== CONEXIÓN CON SUPABASE =====================
+   Pega aquí los datos de tu proyecto (Supabase → Project Settings → API).
+   La "Publishable key" es pública por diseño: la seguridad la ponen las reglas (RLS) de la tabla. */
+const SB_URL='';   // ej.: 'https://abcdefghijk.supabase.co'
+const SB_KEY='';   // ej.: 'sb_publishable_xxxxxxxxxxxxxxxx'
+const SB=()=>!!(SB_URL&&SB_KEY);
+async function sbInsert(row){if(!SB())return false;try{const r=await fetch(SB_URL.replace(/\/$/,'')+'/rest/v1/registros',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(row)});return r.ok}catch(e){return false}}
+async function sbLogin(email,password){let r;try{r=await fetch(SB_URL.replace(/\/$/,'')+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password})})}catch(e){throw new Error('No se pudo conectar con Supabase. Revisa SB_URL en el archivo.')}if(!r.ok)throw new Error(r.status===400?'Correo o contraseña de Supabase incorrectos.':'Supabase respondió con un error ('+r.status+').');return (await r.json()).access_token}
+async function sbList(tok){let r;try{r=await fetch(SB_URL.replace(/\/$/,'')+'/rest/v1/registros?select=*&order=created_at.desc',{headers:{apikey:SB_KEY,Authorization:'Bearer '+tok}})}catch(e){throw new Error('No se pudo conectar con Supabase.')}if(!r.ok)throw new Error(r.status===401?'La sesión venció: vuelve a entrar.':'No se pudieron leer los registros ('+r.status+'). Revisa que la tabla "registros" exista.');return r.json()}
+
 /* ---------- datos ---------- */
 const RANGES={'Director/a':[80,200],'Dir. de fotografía':[100,220],Editor:[60,120],Sonidista:[50,110],Guionista:[60,150],Actor:[70,180],Drones:[120,250],Colorista:[80,160]};
 const ICON=new Proxy({'Director/a':'movie','Dir. de fotografía':'videocam',Editor:'movie_edit',Sonidista:'mic',Guionista:'description',Actor:'theater_comedy',Drones:'flight',Colorista:'palette'},{get:(o,k)=>{if(o[k])return o[k];try{const g=ROLE_GROUPS.find(g=>g[2].includes(k));return g?g[1]:'movie'}catch(e){return 'movie'}}});
@@ -141,6 +162,7 @@ function seed(){const now=Date.now();return{
  draft:null
 }}
 let S; try{S=JSON.parse(localStorage.getItem('fw-demo4'))}catch(e){} if(!S||!S.users||!S.cases)S=seed();
+try{const snap=localStorage.getItem('fw-sim-snap');if(snap){const uid=S.uid;S=JSON.parse(snap);S.uid=uid;localStorage.removeItem('fw-sim-snap')}}catch(e){}
 const SECRET=['ced','pass','tr_acc','pm_tel'];
 const save=()=>{try{localStorage.setItem('fw-demo4',JSON.stringify(S,(k,v)=>SECRET.includes(k)?undefined:v))}catch(e){}};
 const FEE=0.08;
@@ -153,8 +175,8 @@ const ph=(h,icon,cls='')=>`<div class="ph ${cls}" style="background:linear-gradi
 const av=(name,h,size='w-12 h-12 text-base')=>`<div class="${size} rounded-full flex items-center justify-center text-white font-bold shrink-0" style="background:linear-gradient(135deg,${HUES[h%6][0]},${HUES[h%6][1]})">${esc(name.split(' ').map(w=>w[0]).join('').slice(0,2))}</div>`;
 function toast(m){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.x);toast.x=setTimeout(()=>t.style.opacity=0,2600)}
 function notify(t,to){S.notifs.unshift({t,to:to||null,r:false});save();paintBell()}
-function openM(html){$('#mbody').innerHTML=html;const d=$('#modal');if(!d.open)d.showModal()}
-function closeM(){$('#modal').close()}
+function openM(html){$('#mbody').innerHTML=html;const d=$('#modal');if(!d.open)d.show();$('#mback').classList.remove('hidden');const f=d.querySelector('textarea,input:not([type=hidden]),select');if(f&&innerWidth>=640)f.focus({preventScroll:true})}
+function closeM(){$('#modal').close();$('#mback').classList.add('hidden')}
 const isF=()=>S.role==='freelancer';
 const ME=()=>S.users.find(u=>u.id===S.uid);
 const FID=()=>(ME()||{}).talentId;
@@ -171,7 +193,7 @@ const rangeTxt=(role,city)=>{const r=RANGES[role];return r?`Rango normal para ${
 
 /* ---------- navegación ---------- */
 function navItems(){if(!ME())return[];return isF()?[['inicio','Inicio','home','Inicio'],['convocatorias','Buscar trabajo','work','Trabajos'],['contratos','Mis contratos','description','Contratos'],['mi-perfil','Mi perfil','person','Perfil']]:[['inicio','Inicio','home','Inicio'],['talentos','Explorar talentos','search','Talentos'],['convocatorias','Mis proyectos','campaign','Proyectos'],['contratos','Mis contratos','description','Contratos'],['mi-perfil',ME().ctype==='Persona'?'Mi perfil':'Mi empresa','apartment','Perfil']]}
-function paintNav(view){const N=navItems(),u=ME();$('#nav').style.display='';
+function paintNav(view){const N=navItems(),u=ME();$('#nav').style.display='';$('#botbtn').style.display='';$('#botbox').style.display='';const bk=(S.uid||'')+'|'+S.role;if(bot.key!==bk){bot.key=bk;bot.msgs=[];bot.g=null}
  $('#nav').innerHTML=N.map(([h,l])=>`<a href="#${h}" class="navlink ${view===h?'on':''}">${l}</a>`).join('');
  const b=$('#bnav');b.innerHTML=N.map(([h,l,i,sh])=>`<a href="#${h}" class="flex flex-col items-center justify-center text-[11px] gap-0.5 ${view===h?'text-primary font-semibold':'text-muted'}"><span class="ms ${view===h?'fill':''}">${i}</span>${sh}</a>`).join('');b.style.gridTemplateColumns=`repeat(${N.length||1},minmax(0,1fr))`;b.style.display=u?'':'none';
  $('#bellwrap').style.display=u?'':'none';$('#pubwrap').style.display=u&&!isF()?'':'none';
@@ -522,9 +544,9 @@ function createAccount(mode){const r=reg(),full=(r.p.nombre.trim()+' '+r.p.apell
  const u={id,name:full,type:r.type,tut:false,city:r.p.city,pay:maskPay(r.pay),info:{f:F?{...r.f}:null,c:C?{...r.c}:null}};
  if(F){const tid='t'+Date.now();u.talentId=tid;const rr=regRoles(r.f);S.xt.push({id:tid,name:full,role:r.f.main,roles:rr,city:r.p.city,rating:0,reviews:0,years:YRS[r.f.exp]||0,price:+r.f.price,unit:r.f.unit,equipo:r.f.equipo==='Sí',equipoTxt:r.f.equipoTxt,h:Math.floor(Math.random()*6),bio:r.f.bio||`${r.f.main} en ${r.p.city}.`,nuevo:true});S.prof[tid]={rate:{price:+r.f.price,unit:r.f.unit,role:r.f.main},roles:rr,pf:[],cond:null,q:null};S.wallets[tid]={disp:0,hist:[]}}
  if(C){u.clientName=r.c.ctype==='Persona'||!r.c.company.trim()?full:r.c.company.trim();u.ctype=r.c.ctype}
- S.users.push(u);S.uid=id;S.role=r.type==='ambos'?mode:(C?'cliente':'freelancer');u.lastMode=S.role;S.reg=null;
+ sbInsert({nombre:full,correo:r.p.mail.trim(),telefono:r.p.tel.trim(),tipo:TYPEL[r.type],ciudad:r.p.city,servicios:F?regRoles(r.f).join(', '):null,rol_principal:F?r.f.main:null,tarifa:F?`$${r.f.price} por ${r.f.unit}`:null,cliente_tipo:C?r.c.ctype:null,empresa:C&&r.c.company.trim()?r.c.company.trim():null,necesidades:C?r.c.needs.join(', '):null,metodos:maskPay(r.pay).join(' · ')});S.users.push(u);S.uid=id;S.role=r.type==='ambos'?mode:(C?'cliente':'freelancer');u.lastMode=S.role;S.reg=null;
  notify(`¡Bienvenido/a a FilmWork, ${r.p.nombre.trim()}! Tu cuenta está lista.`,who());save();
- if(location.hash!=='#inicio')location.hash='inicio';render();setTimeout(startTut,150)}
+ if(location.hash!=='#inicio')location.hash='inicio';render();setTimeout(openTutMenu,150)}
 function accountsM(){openM(`<h2 class="font-display font-bold text-xl">Elige una cuenta</h2><p class="text-sm text-muted">Cuentas de prueba del prototipo y las que crees.</p><div class="flex flex-col gap-2 mt-4">${S.users.map(u=>`<button data-act="login" data-id="${u.id}" class="flex items-center gap-3 p-3 rounded-xl border-2 ${u.id===S.uid?'border-primary bg-primary-container':'border-line hover:bg-low'} text-left">${av(u.name,u.type==='cliente'?1:2,'w-11 h-11 text-sm')}<div class="flex-1"><b>${esc(u.name)}</b><p class="text-xs text-muted">${TYPEL[u.type]}${u.demo?' · cuenta de prueba':''}</p></div>${u.id===S.uid?'<span class="chip bg-white text-primary">Activa</span>':'<span class="ms text-muted">chevron_right</span>'}</button>`).join('')}</div>
  <div class="flex flex-wrap justify-between gap-2 mt-5"><button data-act="newacc" class="btn btn-p"><span class="ms">person_add</span>Crear cuenta nueva</button><div class="flex gap-2">${S.uid?'<button data-act="logout" class="btn btn-o">Cerrar sesión</button>':''}<button data-act="close" class="btn btn-o">Cerrar</button></div></div>`)}
 
@@ -542,7 +564,7 @@ function placeTut(){if(!tut)return;const o=$('#tut'),s=tut.steps[tut.i],el=tutEl
  o.classList.remove('hidden');const b=o.querySelector('[data-tut-a=next]');if(b&&document.activeElement!==b)b.focus({preventScroll:true})}
 function endTut(){tut=null;$('#tut').classList.add('hidden');$('#tut').innerHTML='';const u=ME();if(u){u.tut=true;save()}scrollTo(0,0)}
 $('#tut').addEventListener('click',e=>{const a=e.target.closest('[data-tut-a]');if(!a)return;const v=a.dataset.tutA;if(v==='skip')return endTut();if(v==='prev')tut.i--;if(v==='next'){if(tut.i===tut.steps.length-1)return endTut();tut.i++}showTut()});
-addEventListener('keydown',e=>{if(!tut)return;if(e.key==='Escape')endTut();if(e.key==='ArrowRight'&&tut.i<tut.steps.length-1){tut.i++;showTut()}if(e.key==='ArrowLeft'&&tut.i>0){tut.i--;showTut()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').open&&!tut){closeM();return}if(!tut)return;if(e.key==='Escape')endTut();if(e.key==='ArrowRight'&&tut.i<tut.steps.length-1){tut.i++;showTut()}if(e.key==='ArrowLeft'&&tut.i>0){tut.i--;showTut()}});
 addEventListener('resize',()=>tut&&placeTut());addEventListener('scroll',()=>tut&&placeTut(),{passive:true});
 
 /* ---- inicio por tipo ---- */
@@ -663,8 +685,8 @@ function admLogin(){const none=!S.staff.length;
  </div><p class="text-center mt-4"><a href="#inicio" class="text-sm text-muted underline">Volver a FilmWork</a></p></div>`}
 function admInbox(){const f=S.af||'abiertos',L=visibleCases().filter(k=>f==='todos'||(f==='abiertos'?kOpen(k):f==='mios'?k.assignee===S.staffUid:!kOpen(k)));
  return admShell('admin',`<div class="flex flex-wrap gap-2">${[['abiertos','Abiertos'],['mios','Asignados a mí'],['cerrados','Resueltos y cerrados'],['todos','Todos']].map(([v,l])=>`<button data-act="af" data-v="${v}" class="btn ${f===v?'btn-p':'btn-o'} !min-h-[34px]">${l}</button>`).join('')}</div>
- <div class="flex flex-col gap-2 mt-4">${L.map(k=>{const c=S.contracts.find(x=>x.id===k.cid)||{},t=T(c.talent)||{},a=S.staff.find(x=>x.id===k.assignee);return `<a href="#admin-caso-${k.id}" class="card p-4 flex flex-wrap items-center gap-3 hover:ring-2 hover:ring-primary"><span class="ms text-primary text-[28px]">${CTYPE[k.type][0]}</span><div class="flex-1 min-w-[220px]"><p class="font-semibold">${CTYPE[k.type][1]} · ${esc(c.title||'')}</p><p class="text-sm text-muted truncate">${esc(k.txt)}</p><p class="text-xs text-muted mt-1">${esc(c.client||'')} ↔ ${esc(t.name||'')} · ${ago(k.created)}</p></div><div class="flex flex-wrap gap-1.5 items-center"><span class="chip ${PRIO[k.prio]}">Prioridad ${k.prio}</span><span class="chip ${CSTAT[k.status][0]}">${CSTAT[k.status][1]}</span>${kOpen(k)?`<span class="chip bg-low">${left(k)}</span>`:''}<span class="chip bg-white border border-line">${a?esc(a.name):'Sin asignar'}</span></div></a>`}).join('')||'<div class="card p-8 text-center text-muted">No hay casos en esta vista.</div>'}</div>`)}
-function admCase(id){const k=S.cases.find(x=>x.id===id);if(!k||!visibleCases().includes(k))return admShell('admin','<div class="card p-8 text-center">Este caso no existe o no tienes acceso a él.</div>');
+ <div class="flex flex-col gap-2 mt-4">${L.map(k=>{const c=S.contracts.find(x=>x.id===k.cid)||{},t=T(c.talent)||{},a=S.staff.find(x=>x.id===k.assignee);return `<a href="#admin-caso-${k.id}" class="card p-4 flex flex-wrap items-center gap-3 hover:ring-2 hover:ring-primary"><span class="ms text-primary text-[28px]">${CTYPE[k.type][0]}</span><div class="flex-1 min-w-[220px]"><p class="font-semibold">${CTYPE[k.type][1]} · ${esc(c.title||('de '+(k.name||'un usuario')))}</p><p class="text-sm text-muted truncate">${esc(k.txt)}</p><p class="text-xs text-muted mt-1">${k.cid?esc(c.client||'')+' ↔ '+esc(t.name||''):'Desde el asistente de ayuda'} · ${ago(k.created)}</p></div><div class="flex flex-wrap gap-1.5 items-center"><span class="chip ${PRIO[k.prio]}">Prioridad ${k.prio}</span><span class="chip ${CSTAT[k.status][0]}">${CSTAT[k.status][1]}</span>${kOpen(k)?`<span class="chip bg-low">${left(k)}</span>`:''}<span class="chip bg-white border border-line">${a?esc(a.name):'Sin asignar'}</span></div></a>`}).join('')||'<div class="card p-8 text-center text-muted">No hay casos en esta vista.</div>'}</div>`)}
+function admCase(id){const k=S.cases.find(x=>x.id===id);if(!k||!visibleCases().includes(k))return admShell('admin','<div class="card p-8 text-center">Este caso no existe o no tienes acceso a él.</div>');if(!k.cid)return admReport(k);
  const c=S.contracts.find(x=>x.id===k.cid),t=T(c.talent),amt=amtOf(c),tab=S.atab||'contrato',stf=S.staff.filter(x=>x.status==='activo'&&['admin','soporte','mediador'].includes(x.role)),by=k.by==='f'?t.name+' (talento)':c.client+' (cliente)';
  const ev={contrato:`<dl class="grid sm:grid-cols-2 gap-2 text-sm">${[['Cliente',c.client],['Talento',t.name+' · '+c.role],['Total del contrato',money(c.total)],['En garantía ahora',money(amt)],['Rodaje',fdate(c.rodaje)],['Calidad acordada',c.calidad||'—'],['Revisiones',`${c.revUsed} de ${c.revMax} usadas`],['Estado del contrato',c.status]].map(([a,b])=>`<div class="bg-low rounded-lg p-2"><dt class="text-muted text-xs">${a}</dt><dd class="font-semibold">${esc(b)}</dd></div>`).join('')}</dl><div class="grid sm:grid-cols-3 gap-2 mt-3">${c.stages.map(s=>`<div class="rounded-lg bg-low p-2 text-sm"><b>${esc(s.n)} ${s.p}%</b><p class="text-xs text-muted">${money(c.total*s.p/100)}</p><span class="chip ${SLAB[s.s][0]} !text-[11px] mt-1">${SLAB[s.s][1]}</span></div>`).join('')}</div>`,
   chat:`<div class="flex flex-col gap-2 max-h-[360px] overflow-y-auto">${c.chat.map(m=>`<div class="rounded-xl p-2 text-sm ${m.w?'bg-amber-50 border border-amber-200':m.f==='s'?'bg-primary-container':'bg-low'}"><b class="text-xs">${m.f==='c'?esc(c.client):m.f==='f'?esc(t.name):'FilmWork Soporte'}</b><p>${esc(m.t)}</p>${m.w?'<p class="text-xs text-amber-800 mt-1">⚠ Marcado: posible pago por fuera</p>':''}</div>`).join('')||'<p class="text-muted text-sm">Sin mensajes.</p>'}</div>`,
@@ -693,7 +715,7 @@ function applyDecision(k){const c=S.contracts.find(x=>x.id===k.cid),d=k.decision
  const msg=`FilmWork resolvió el caso de "${c.title}": ${DECL[d.kind].toLowerCase()}. ${d.toC?'Reembolso al cliente: '+money(d.toC)+'. ':''}${d.toF?'Al talento: '+money(d.toF)+'. ':''}Motivo: ${d.just}`;
  notify(msg,'c:'+c.client);notify(msg,'f:'+c.talent);c.chat.push({f:'s',t:msg});audit('Decisión aplicada: '+DECL[d.kind],k.id)}
 function admUsers(){const q=nrm(S.aq||''),rows=[...S.users.flatMap(u=>{const r=[];if(u.talentId)r.push({k:'f:'+u.talentId,name:u.name,type:u.type==='ambos'?'Freelancer (cuenta doble)':'Freelancer',city:u.city,u,t:T(u.talentId)});if(u.clientName)r.push({k:'c:'+u.clientName,name:u.clientName,type:u.type==='ambos'?'Cliente (cuenta doble)':'Cliente',city:u.city,u});return r}),...TALENTS.filter(t=>!S.users.some(u=>u.talentId===t.id)).map(t=>({k:'f:'+t.id,name:t.name,type:'Freelancer',city:t.city,t}))].filter(r=>!q||nrm(r.name+' '+r.type+' '+(r.city||'')).includes(q));
- return admShell('admin-usuarios',`<form data-form="aq" class="card p-2 pl-4 flex items-center gap-2" role="search"><span class="ms text-muted">search</span><input name="q" value="${esc(S.aq||'')}" class="flex-1 border-0 focus:ring-0 text-[16px]" placeholder="Buscar por nombre, tipo o ciudad" aria-label="Buscar usuario"><button class="btn btn-p">Buscar</button></form>
+ return admShell('admin-usuarios',sbCard()+`<form data-form="aq" class="card p-2 pl-4 flex items-center gap-2" role="search"><span class="ms text-muted">search</span><input name="q" value="${esc(S.aq||'')}" class="flex-1 border-0 focus:ring-0 text-[16px]" placeholder="Buscar por nombre, tipo o ciudad" aria-label="Buscar usuario"><button class="btn btn-p">Buscar</button></form>
  <div class="card mt-4 overflow-x-auto"><table class="w-full text-sm min-w-[760px]"><thead><tr class="text-left text-muted"><th class="p-3">Usuario</th><th class="p-3">Tipo</th><th class="p-3">Ciudad</th><th class="p-3 text-right">Contratos</th><th class="p-3 text-right">Casos</th><th class="p-3">Estado</th><th class="p-3">Acciones</th></tr></thead><tbody>${rows.map(r=>{const mine=c=>'f:'+c.talent===r.k||'c:'+c.client===r.k,nC=S.contracts.filter(mine).length,nK=S.cases.filter(k=>{const c=S.contracts.find(x=>x.id===k.cid);return c&&mine(c)}).length,sc=S.sanc[r.k],ver=r.t?(!r.t.nuevo||r.t.verif):(r.u&&(r.u.demo||r.u.verif));
   return `<tr class="border-t border-line align-top"><td class="p-3"><b>${esc(r.name)}</b>${r.u&&r.u.pay&&r.u.pay.length?`<p class="text-xs text-muted">${esc(r.u.pay[0])}</p>`:''}</td><td class="p-3">${esc(r.type)}</td><td class="p-3">${esc(r.city||'—')}</td><td class="p-3 text-right">${nC}</td><td class="p-3 text-right">${nK}</td><td class="p-3"><div class="flex flex-wrap gap-1"><span class="chip ${ver?'bg-success-container text-success':'bg-amber-100 text-amber-800'}">${ver?'Verificado':'Sin verificar'}</span>${sc?`<span class="chip bg-red-50 text-error">${esc(sc)}</span>`:''}</div></td><td class="p-3"><div class="flex flex-wrap gap-1">${can('verificar')&&!ver?`<button data-act="averify" data-k="${esc(r.k)}" class="btn btn-g !min-h-[30px] !text-xs">Verificar</button>`:''}${can('sancionar')?(sc?`<button data-act="asanc" data-v="" data-k="${esc(r.k)}" class="btn btn-o !min-h-[30px] !text-xs">Reactivar</button>`:`<button data-act="asanc" data-v="advertido" data-k="${esc(r.k)}" class="btn btn-o !min-h-[30px] !text-xs">Advertir</button><button data-act="asanc" data-v="suspendido" data-k="${esc(r.k)}" class="btn btn-r !min-h-[30px] !text-xs">Suspender</button>`):''}</div></td></tr>`}).join('')||'<tr><td class="p-6 text-muted" colspan="7">Sin resultados.</td></tr>'}</tbody></table></div><p class="text-xs text-muted mt-2"><span class="ms text-[14px]">lock</span> Las cédulas y los números de cuenta completos nunca se muestran en el panel.</p>`)}
 function admPay(){const L=S.contracts.filter(c=>amtOf(c)>0),tot=L.reduce((a,c)=>a+amtOf(c),0),pend=S.cases.filter(k=>k.status==='pendiente_aprobacion'),wd=Object.entries(S.wallets).flatMap(([id,w])=>w.hist.map(h=>({...h,n:(T(id)||{}).name||id})));
@@ -713,10 +735,10 @@ function admLog(){const q=nrm(S.alq||''),L=S.audit.filter(a=>!q||nrm(a.who+' '+a
  <div class="card mt-4">${L.slice(0,200).map(a=>`<div class="p-3 text-sm flex flex-wrap gap-x-3 border-b border-line last:border-0"><span class="text-muted w-32 shrink-0">${fdt(a.t)}</span><b>${esc(a.who)}</b><span class="flex-1 min-w-[200px]">${esc(a.what)}${a.target?` <span class="text-muted">· ${esc(a.target)}</span>`:''}</span></div>`).join('')||'<p class="p-6 text-muted">Sin registros.</p>'}</div><p class="text-xs text-muted mt-2">El registro no se puede editar ni borrar desde el panel.</p>`)}
 function adminRender(h){const s=STAFF();let html;
  if(!s)html=admLogin();else if(h.startsWith('admin-caso-'))html=admCase(h.slice(11));else if(h==='admin-usuarios'&&can('usuarios'))html=admUsers();else if(h==='admin-pagos'&&can('pagos'))html=admPay();else if(h==='admin-equipo'&&can('equipo'))html=admTeam();else if(h==='admin-registro'&&can('registro'))html=admLog();else html=can('casos')?admInbox():admUsers();
- $('#app').innerHTML=html;['#nav','#bnav','#bellwrap','#pubwrap','#modesw','#me'].forEach(x=>{const e=$(x);if(e)e.style.display='none'});$('#sess').innerHTML=s?`Panel administrativo · <b>${esc(s.name)}</b> · ${ROLES_STAFF[s.role].n}`:'Panel administrativo';
+ $('#app').innerHTML=html;['#nav','#bnav','#bellwrap','#pubwrap','#modesw','#me','#botbtn','#botbox'].forEach(x=>{const e=$(x);if(e)e.style.display='none'});$('#sess').innerHTML=s?`Panel administrativo · <b>${esc(s.name)}</b> · ${ROLES_STAFF[s.role].n}`:'Panel administrativo';
  const f=$('form[data-form=adec]');if(f){const k=S.cases.find(x=>x.id===f.dataset.id),amt=amtOf(S.contracts.find(x=>x.id===k.cid)),up=()=>{const r=decCalc(f,amt);$('#apct').style.display=r.d==='parcial'?'':'none';$('#aprev').textContent=`Al cliente ${money(r.toC)} · al talento ${money(r.toF)}`;$('#ago').textContent=Math.max(r.toC,r.toF)>LIMIT?'Enviar a aprobación':'Aplicar decisión'};f.addEventListener('input',up);f.addEventListener('change',up);up()}}
 function decCalc(f,amt){const d=f.querySelector('[name=d]:checked').value,p=Math.min(99,Math.max(1,+f.pct.value||50)),toC=d==='total'?amt:d==='parcial'?Math.round(amt*p)/100:0,toF=d==='liberar'?amt:d==='parcial'?Math.round((amt-toC)*100)/100:0;return{d,toC,toF}}
-const ADMF=['admsetup','admlogin','admjoin','aassign','amsg','adec','ainvite','aq','alq'];
+const ADMF=['admsetup','admlogin','admjoin','aassign','amsg','adec','ainvite','aq','alq','asb'];
 document.addEventListener('submit',async e=>{const f=e.target,kind=f.dataset.form;if(!ADMF.includes(kind))return;e.preventDefault();const fd=new FormData(f),g=n=>String(fd.get(n)||'').trim(),K=()=>S.cases.find(x=>x.id===f.dataset.id);
  if(kind==='admsetup'){if(S.staff.length)return;if(g('p').length<8)return toast('La contraseña debe tener al menos 8 caracteres');if(g('p')!==g('p2'))return toast('Las contraseñas no coinciden');const salt=rnd(12),id='s'+Date.now();S.staff=[{id,name:g('n'),email:g('e').toLowerCase(),role:'admin',status:'activo',owner:true,salt,hash:await hpw(g('p'),salt),created:Date.now()}];S.staffUid=id;audit('Creó la cuenta de dueño');after('Cuenta de dueño creada')}
  if(kind==='admlogin'){const x=S.staff.find(y=>y.email===g('e').toLowerCase()&&y.hash);if(!x||(await hpw(g('p'),x.salt))!==x.hash)return toast('Correo o contraseña incorrectos');if(x.status!=='activo')return toast('Tu acceso al panel fue retirado');S.staffUid=x.id;audit('Entró al panel');after('Bienvenido/a, '+x.name.split(' ')[0])}
@@ -725,14 +747,282 @@ document.addEventListener('submit',async e=>{const f=e.target,kind=f.dataset.for
  if(kind==='ainvite'&&can('equipo')){const em=g('e').toLowerCase();if(S.staff.some(y=>y.email===em))return toast('Ese correo ya está en el equipo');const x={id:'s'+Date.now(),name:g('n'),email:em,role:fd.get('r'),status:'invitado',code:rnd(8),created:Date.now()};S.staff.push(x);audit(`Invitó a ${x.name} como ${ROLES_STAFF[x.role].n}`);after();openM(`<h2 class="font-display font-bold text-xl">Invitación creada</h2><p class="mt-2">Envíale a <b>${esc(x.name)}</b> este código y el enlace del panel. Con él creará su propia contraseña.</p><p class="mt-4 text-center text-3xl font-display font-extrabold tracking-[.3em] bg-low rounded-xl p-4">${esc(x.code)}</p><p class="text-sm text-muted mt-3">Rol: ${ROLES_STAFF[x.role].n}. ${ROLES_STAFF[x.role].d}</p><div class="flex justify-end gap-2 mt-4"><button data-act="acopy" data-v="${esc(x.code)}" class="btn btn-o">Copiar código</button><button data-act="close" class="btn btn-p">Listo</button></div>`)}
  if(kind==='aq'){S.aq=g('q');after()}
  if(kind==='alq'){S.alq=g('q');after()}
+ if(kind==='asb'&&can('usuarios')){sbEmail=g('e');try{sbTok=await sbLogin(g('e'),String(fd.get('p')||''));sbRows=await sbList(sbTok);sbErr='';audit('Consultó los registros reales de Supabase')}catch(x){sbTok=null;sbErr=x.message}after();return}
  const k=K();if(!k)return;const c=S.contracts.find(x=>x.id===k.cid),me=STAFF();
  if(kind==='aassign'&&can('asignar')){k.assignee=fd.get('a')||null;if(kOpen(k))k.status=k.assignee&&k.status==='abierto'?'en_revision':k.status;const a=S.staff.find(x=>x.id===k.assignee);k.log.push({t:Date.now(),who:me.name,text:a?'Asignó el caso a '+a.name:'Quitó la asignación'});audit(a?'Asignó el caso a '+a.name:'Quitó la asignación del caso',k.id);after('Asignación guardada')}
- if(kind==='amsg'&&can('mensajes')){const m=g('m'),to=fd.get('to');if(!m)return;if(to==='ambos'){c.chat.push({f:'s',t:m});notify('FilmWork Soporte: '+m,'c:'+c.client);notify('FilmWork Soporte: '+m,'f:'+c.talent)}else notify('FilmWork Soporte: '+m,to==='c'?'c:'+c.client:'f:'+c.talent);if(k.status==='abierto')k.status='en_revision';if(!k.assignee)k.assignee=me.id;k.log.push({t:Date.now(),who:me.name,text:`Mensaje ${to==='ambos'?'a ambas partes':to==='c'?'al cliente':'al talento'}: ${m}`});audit('Escribió a '+(to==='ambos'?'ambas partes':to==='c'?'el cliente':'el talento'),k.id);after('Mensaje enviado')}
+ if(kind==='amsg'&&can('mensajes')){const m=g('m'),to=fd.get('to');if(!m)return;if(!c){notify('FilmWork Soporte: '+m,k.who);if(k.status==='abierto')k.status='en_revision';if(!k.assignee)k.assignee=me.id;k.log.push({t:Date.now(),who:me.name,text:'Respondió: '+m});audit('Respondió un mensaje del asistente',k.id);after('Respuesta enviada');return}if(to==='ambos'){c.chat.push({f:'s',t:m});notify('FilmWork Soporte: '+m,'c:'+c.client);notify('FilmWork Soporte: '+m,'f:'+c.talent)}else notify('FilmWork Soporte: '+m,to==='c'?'c:'+c.client:'f:'+c.talent);if(k.status==='abierto')k.status='en_revision';if(!k.assignee)k.assignee=me.id;k.log.push({t:Date.now(),who:me.name,text:`Mensaje ${to==='ambos'?'a ambas partes':to==='c'?'al cliente':'al talento'}: ${m}`});audit('Escribió a '+(to==='ambos'?'ambas partes':to==='c'?'el cliente':'el talento'),k.id);after('Mensaje enviado')}
  if(kind==='adec'&&can('decidir')){const just=g('just');if(just.length<10)return toast('Escribe una justificación clara (mínimo 10 caracteres)');const r=decCalc(f,amtOf(c));k.decision={kind:r.d,toC:r.toC,toF:r.toF,just,by:me.id,byName:me.name};if(!k.assignee)k.assignee=me.id;
   if(Math.max(r.toC,r.toF)>LIMIT){k.status='pendiente_aprobacion';k.log.push({t:Date.now(),who:me.name,text:`Propuso: ${DECL[r.d]} (al cliente ${money(r.toC)}, al talento ${money(r.toF)}). Espera aprobación.`});audit('Propuso decisión: '+DECL[r.d]+' (requiere aprobación)',k.id);after('Decisión enviada a aprobación')}
   else{applyDecision(k);after('Decisión aplicada y notificada a ambas partes')}}
 });
 document.addEventListener('change',e=>{if(e.target.dataset.act2!=='arole'||!can('equipo'))return;const x=S.staff.find(y=>y.id===e.target.dataset.id);if(!x||x.owner)return;x.role=e.target.value;audit(`Cambió el rol de ${x.name} a ${ROLES_STAFF[x.role].n}`);after('Rol actualizado')});
+
+let sbTok=null,sbRows=null,sbErr='',sbEmail='';
+function sbCard(){const h2='font-display font-bold text-lg flex items-center gap-2';
+ if(!SB())return `<div class="card p-5 mb-4 border-2 border-amber-200"><h2 class="${h2}"><span class="ms text-amber-600">cloud_off</span>Registros reales: sin conectar</h2><p class="text-sm mt-1">Por ahora cada navegador guarda sus propios datos. Por eso no ves a las personas que se registraron desde otros teléfonos o computadoras. Cuando conectes Supabase, aquí aparecerán todos los registros.</p></div>`;
+ if(!sbTok)return `<form data-form="asb" class="card p-5 mb-4"><h2 class="${h2}"><span class="ms text-success">cloud_done</span>Registros reales (Supabase)</h2><p class="text-sm text-muted">Entra con el usuario del equipo que creaste en Supabase para ver a todas las personas registradas.</p><div class="grid sm:grid-cols-[1fr_1fr_auto] gap-2 mt-3 items-end"><label class="${lab}">Correo<input name="e" type="email" required value="${esc(sbEmail)}" class="inp mt-1" autocomplete="username"></label><label class="${lab}">Contraseña<input name="p" type="password" required class="inp mt-1" autocomplete="current-password"></label><button class="btn btn-p">Ver registros</button></div>${sbErr?`<p class="text-sm text-error mt-2">${esc(sbErr)}</p>`:''}</form>`;
+ const R=sbRows||[];
+ return `<div class="card p-5 mb-4"><div class="flex flex-wrap items-center gap-2"><h2 class="${h2} flex-1"><span class="ms text-success">cloud_done</span>Registros reales · ${R.length}</h2><button data-act="asbref" class="btn btn-o !min-h-[34px]"><span class="ms">refresh</span>Actualizar</button><button data-act="asbout" class="btn btn-o !min-h-[34px]">Desconectar</button></div>${sbErr?`<p class="text-sm text-error mt-2">${esc(sbErr)}</p>`:''}
+ <div class="overflow-x-auto mt-3"><table class="w-full text-sm min-w-[860px]"><thead><tr class="text-left text-muted"><th class="p-2">Fecha</th><th class="p-2">Nombre</th><th class="p-2">Tipo</th><th class="p-2">Ciudad</th><th class="p-2">Servicios o necesidades</th><th class="p-2">Contacto</th></tr></thead><tbody>${R.map(x=>`<tr class="border-t border-line align-top"><td class="p-2 whitespace-nowrap">${esc(fdt(Date.parse(x.created_at)))}</td><td class="p-2"><b>${esc(x.nombre)}</b>${x.empresa?`<p class="text-xs text-muted">${esc(x.empresa)}</p>`:''}</td><td class="p-2">${esc(x.tipo||'')}${x.cliente_tipo?`<p class="text-xs text-muted">${esc(x.cliente_tipo)}</p>`:''}</td><td class="p-2">${esc(x.ciudad||'')}</td><td class="p-2">${esc(x.servicios||x.necesidades||'')}${x.tarifa?`<p class="text-xs text-muted">Tarifa: ${esc(x.tarifa)}</p>`:''}</td><td class="p-2">${esc(x.correo||'')}<p class="text-xs text-muted">${esc(x.telefono||'')}</p></td></tr>`).join('')||'<tr><td colspan="6" class="p-4 text-muted">Aún no hay registros.</td></tr>'}</tbody></table></div></div>`}
+function admReport(k){const acts=[];
+ if(kOpen(k)&&can('mensajes'))acts.push(`<form data-form="amsg" data-id="${k.id}" class="card p-4"><h3 class="font-display font-bold">Responder a ${esc(k.name||'la persona')}</h3><input type="hidden" name="to" value="u"><textarea name="m" required rows="4" class="inp mt-2" placeholder="Tu respuesta le llegará a su campana de notificaciones."></textarea><button class="btn btn-p mt-2 w-full"><span class="ms">send</span>Responder</button></form><button data-act="aclose" data-id="${k.id}" class="btn btn-o w-full">Marcar como resuelto</button>`);
+ return admShell('admin',`<a href="#admin" class="text-primary font-semibold text-sm flex items-center gap-1"><span class="ms">arrow_back</span>Volver a la bandeja</a>
+ <div class="grid lg:grid-cols-[1fr_360px] gap-4 mt-3"><div class="card p-5"><div class="flex flex-wrap items-center gap-2"><span class="ms text-primary text-[28px]">flag</span><h2 class="font-display font-bold text-xl flex-1">Mensaje de ${esc(k.name||'un usuario')}</h2><span class="chip ${CSTAT[k.status][0]}">${CSTAT[k.status][1]}</span></div>
+ <p class="text-xs text-muted mt-2">${k.by==='f'?'Freelancer':'Cliente'} · enviado desde el asistente · ${fdt(k.created)}</p><p class="mt-3 rounded-xl bg-low p-3">"${esc(k.txt)}"</p>
+ <h3 class="font-display font-bold mt-5">Historial</h3><ol class="flex flex-col gap-2 text-sm mt-2">${k.log.map(l=>`<li class="border-l-2 border-line pl-3"><p class="text-xs text-muted">${fdt(l.t)} · ${esc(l.who)}</p><p>${esc(l.text)}</p></li>`).join('')}</ol></div>
+ <aside class="flex flex-col gap-3 self-start">${acts.join('')||'<div class="card p-4 text-sm text-muted">Tu rol solo puede ver este mensaje.</div>'}</aside></div>`)}
+
+/* ===================== ASISTENTE FILMWORK ===================== */
+/* Cada paso: [texto, ir a (#vista), resaltar (selector)] */
+const BOT={
+ que_es:{t:'Qué es FilmWork',kw:['que es','para que sirve','como funciona filmwork','de que trata'],steps:[
+  ['FilmWork conecta a freelancers del sector audiovisual (cine, TV, radio, eventos) con clientes que necesitan contratarlos en Venezuela.'],
+  ['El cliente publica un proyecto o le pide una cotización a un talento. Juntos acuerdan un contrato con entregables, fechas, calidad y condiciones.'],
+  ['El dinero se deposita por etapas en garantía: el talento cobra cuando el cliente aprueba cada entrega, y el cliente solo paga por lo que recibe.'],
+  ['Si algo sale mal, cualquiera puede abrir una disputa y un mediador de FilmWork lo revisa en un máximo de 72 horas.']]},
+ registro:{t:'Cómo registrarme',kw:['registr','crear cuenta','crear mi cuenta','cuenta nueva','inscrib','unirme','abrir cuenta'],need:'out',steps:[
+  ['En la pantalla de bienvenida toca "Crear mi cuenta".','registro'],
+  ['Primero elige para qué quieres la cuenta: ser freelancer, ser cliente o las dos cosas. Según lo que elijas te haremos preguntas distintas.'],
+  ['Si vas a trabajar: marca tus servicios por sector (o escribe el tuyo en "Otra cosa"), tu rol principal, tu experiencia, tu equipo y tu tarifa base.'],
+  ['Si vas a contratar: indica quién eres (persona, emprendimiento, empresa o productora), qué necesitas producir, cada cuánto y tu presupuesto aproximado.'],
+  ['Completa tus datos personales. Debes ser mayor de 18 años y usar un celular venezolano.'],
+  ['Elige cómo vas a cobrar o pagar: Pago Móvil, Zelle, Binance o transferencia. Solo se muestran los últimos 4 dígitos.'],
+  ['Revisa el resumen y toca "Crear cuenta". Al entrar verás un tutorial corto de tu página.']]},
+ proteccion:{t:'Cómo se protege mi dinero',kw:['proteg','seguro','garantia','estafa','confiar','confianza','me roban'],steps:[
+  ['Antes de empezar cada etapa, el cliente deposita el dinero en garantía en FilmWork. El talento ve el sello "Fondos asegurados".'],
+  ['Las entregas se ven con marca de agua. El archivo final en alta calidad se libera cuando el contrato está 100 % pagado.'],
+  ['Si el cliente no responde a una entrega en 7 días, el pago se libera solo al talento.'],
+  ['Si hay un problema, se abre una disputa: el dinero queda congelado y un mediador decide con las pruebas.'],
+  ['Regla de oro: nunca pagues ni cobres por fuera de FilmWork. Si lo haces, pierdes toda esta protección.']]},
+ pagina:{t:'Conocer la página',kw:['conocer','pagina','menu','donde esta','donde encuentro','navegar','tutorial','recorrido'],dyn:()=>isF()?[
+  ['Arriba (o abajo en el celular) está tu menú: Inicio, Buscar trabajo, Mis contratos y Mi perfil.','inicio','NAV'],
+  ['En Inicio ves tu saldo, el dinero en garantía y tus contratos activos.','inicio','[data-tut=stats]'],
+  ['También ves las convocatorias que coinciden con tus servicios.','inicio','[data-tut=jobs]'],
+  ['En Mi perfil defines tu tarifa, tus servicios, tus condiciones de trabajo y tu portafolio.','mi-perfil','form[data-form=cond]'],
+  ['La campana de arriba te avisa de depósitos, cambios pedidos y pagos liberados.','inicio','#bellwrap'],
+  ['Si quieres, te muestro todo con el tutorial interactivo.',null,null,'tut']]:[
+  ['Arriba (o abajo en el celular) está tu menú: Inicio, Explorar talentos, Mis proyectos, Mis contratos y tu perfil.','inicio','NAV'],
+  ['En Inicio puedes buscar talento por rol, nombre o ciudad.','inicio','[data-tut=search]'],
+  ['Desde ahí también publicas un proyecto para recibir propuestas.','inicio','[data-tut=publish]'],
+  ['En Mis contratos apruebas entregas, pides cambios y depositas cada etapa.','contratos'],
+  ['La campana de arriba te avisa cuando el talento entrega o cuando te toca depositar.','inicio','#bellwrap'],
+  ['Si quieres, te muestro todo con el tutorial interactivo.',null,null,'tut']]},
+ postular:{t:'Postularme a un trabajo',role:'f',kw:['postul','aplicar','tomar un encargo','tomar encargo','conseguir trabajo','buscar trabajo','convocatoria','oferta'],steps:[
+  ['Entra a "Buscar trabajo". Puedes escribir lo que buscas (rol, ciudad, tipo de proyecto) o filtrar por rol.','convocatorias','form[data-form=jsearch]'],
+  ['Revisa cada convocatoria: el presupuesto, el sello verde "Fondos asegurados", si el cliente está verificado y cuánto paga a tiempo, y la jornada y la hora extra.','convocatorias'],
+  ['Toca "Aplicar" en la que te interese.','convocatorias','[data-act=apply]'],
+  ['Escribe por qué eres la persona indicada y pon tu precio. Antes de enviar ves cuánto recibirás después de la comisión del 8 %. Postularte es gratis.'],
+  ['Si te eligen, el cliente crea el contrato y deposita la primera etapa. Te llegará un aviso a la campana.'],
+  ['Importante: no empieces a trabajar hasta ver "Fondos asegurados" en el contrato, en Mis contratos.','contratos']]},
+ tarifa:{t:'Mis tarifas y condiciones de trabajo',role:'f',kw:['tarifa','precio','cobrar cuanto','condicion','terminos','revision','jornada','hora extra','calidad','portafolio','servicios'],steps:[
+  ['Entra a Mi perfil.','mi-perfil'],
+  ['En "Define el precio de tu trabajo" pon tu tarifa y si cobras por hora, por día o por proyecto. Te mostramos el rango normal de tu rol.','mi-perfil','form[data-form=rate]'],
+  ['En "Mis condiciones de trabajo" defines cuántas rondas de revisión incluyes, el precio de una ronda extra, tu jornada máxima y tu hora extra.','mi-perfil','form[data-form=cond]'],
+  ['En el mismo lugar describe las calidades que ofreces, una por línea (ej.: "4K a 24 fps con color"). El cliente escoge una al pedirte cotización.','mi-perfil','[name=qtxt]'],
+  ['Toca "Guardar condiciones". Los clientes las ven en cada solicitud y no pueden cambiarlas.','mi-perfil','form[data-form=cond] button'],
+  ['Con "Editar mis servicios" agregas o quitas roles por sector.','mi-perfil','form[data-form=myroles]']]},
+ entregar:{t:'Entregar un trabajo',role:'f',kw:['entreg','subir','archivo','mandar el video','enviar el trabajo'],steps:[
+  ['Entra a Mis contratos y busca el contrato con el sello "Fondos asegurados".','contratos'],
+  ['Toca "Subir entrega".','contratos','[data-act=upload]'],
+  ['En la computadora arrastra tu archivo al recuadro; en el celular toca "Seleccionar archivo". El cliente lo verá con marca de agua y en baja resolución.'],
+  ['El cliente tiene 7 días para aprobar o pedir cambios. Si no responde, el pago se libera solo.'],
+  ['Si pide cambios, se descuenta una de las rondas incluidas. Si ya no le quedan, debe pagar la ronda extra antes.']]},
+ cobrar:{t:'Cobrar y retirar mi dinero',role:'f',kw:['cobr','retir','saldo','pago movil','zelle','binance','me pagan','cuando me pagan','reclamar el pago','reclamar pago'],steps:[
+  ['Cobras por etapas. Cuando el cliente aprueba una etapa (o pasan 7 días sin respuesta), el dinero llega a tu "Saldo disponible", menos la comisión del 8 %.','inicio','[data-tut=stats]'],
+  ['Para retirar, entra a Mis contratos. A la derecha está tu saldo.','contratos','form[data-form=withdraw]'],
+  ['Elige el método (uno de los que registraste), escribe el monto y toca "Retirar".','contratos','form[data-form=withdraw] button'],
+  ['Si un cliente no te paga una etapa que ya entregaste, abre una disputa desde el contrato. Pregúntame "cómo abro una disputa".'],
+  ['Nunca aceptes que te paguen por fuera: pierdes la protección y el caso se reporta al equipo.']]},
+ buscar:{t:'Encontrar un talento',role:'c',kw:['buscar talento','encontrar','freelancer bueno','contratar a alguien','explorar','filtr'],steps:[
+  ['Entra a Explorar talentos.','talentos','form[data-form=filter]'],
+  ['Filtra por rol, ciudad, presupuesto máximo o equipo propio. También puedes escribir un nombre.','talentos','form[data-form=filter]'],
+  ['Toca el rol de una tarjeta para ver el perfil completo: su reel, sus tarifas, sus créditos verificados y sus reseñas.'],
+  ['Con el corazón lo guardas en favoritos. Con "Contactar" le escribes, y con "Solicitar cotización" armas el encargo.']]},
+ publicar:{t:'Publicar un proyecto',role:'c',kw:['publicar','convocatoria','anuncio','proyecto nuevo','busco personal','recibir propuestas'],steps:[
+  ['Toca "Publicar proyecto".','inicio','[data-tut=publish]'],
+  ['Escribe un título claro y una descripción de lo que necesitas.'],
+  ['Elige el rol por sectores (Dirección, Cámara, Sonido, Eventos…). Si no está, toca "Otra cosa" y escríbelo.'],
+  ['Pon la ciudad y el presupuesto mínimo y máximo. Si está por debajo del rango normal, la convocatoria se marcará como "Presupuesto bajo".'],
+  ['Indica la jornada, la hora extra y si incluye comidas y transporte.'],
+  ['Si depositas ahora el mínimo, tu convocatoria lleva el sello "Fondos asegurados" y recibe más propuestas. Toca "Publicar".'],
+  ['Las propuestas las ves en Mis proyectos.','convocatorias']]},
+ contratar:{t:'Hacer un encargo (especificaciones y términos)',role:'c',kw:['encargo','cotiz','contrato','especificacion','termino','contratar','hacer un proyecto','pedir un video'],steps:[
+  ['Abre el perfil del talento y, arriba, elige la pestaña del rol que necesitas.','talentos'],
+  ['Toca "Solicitar cotización".'],
+  ['Paso 1, Entregables: el talento y el rol quedan fijos. Elige el tipo de video, la calidad (de las que ofrece el talento), la plataforma, la fecha del rodaje, la fecha de entrega y tu presupuesto.'],
+  ['Paso 2, Etapas de pago: reparte el total en Preproducción, Rodaje y Edición. Deben sumar 100 %.'],
+  ['Paso 3, Condiciones: revisiones incluidas, ronda extra, jornada, hora extra, escala de cancelación y derecho a portafolio. Las define el talento y no se cambian.'],
+  ['Paso 4, Resumen: revisa todo. Al tocar "Aceptar y depositar fondos", firmas y depositas la primera etapa en garantía.']]},
+ depositar:{t:'Depositar o recargar los pagos',role:'c',kw:['deposit','recarg','pagar','abonar','transferir','como pago','garantia'],steps:[
+  ['Pagas por etapas. La primera se deposita al firmar el contrato.'],
+  ['Cuando apruebas una etapa, en Mis contratos aparece el botón "Depositar etapa…". El talento no empieza la siguiente etapa hasta que deposites.','contratos','[data-act=deposit]'],
+  ['Se paga con los métodos que registraste: Pago Móvil, Zelle, Binance o transferencia.'],
+  ['Si ya usaste tus rondas de revisión y pides más cambios, la ronda extra se paga en ese momento y queda en garantía.'],
+  ['Tu dinero solo se libera cuando apruebas. Si no respondes en 7 días, se libera al talento, y te avisamos antes.']]},
+ aprobar:{t:'Aprobar o pedir cambios',role:'c',kw:['aprob','cambio','correccion','revisar entrega','no me gusta','modificar'],steps:[
+  ['Entra a Mis contratos. Las entregas nuevas dicen "En revisión".','contratos'],
+  ['Revisa el archivo (con marca de agua) y toca "Aprobar y liberar" si todo está bien.','contratos','[data-act=approve]'],
+  ['Si necesitas ajustes, toca "Pedir cambios" y descríbelos de forma concreta (minutos, escenas, música).','contratos','[data-act=changes]'],
+  ['Cada pedido de cambios usa una ronda incluida. Cuando el contrato está 100 % pagado, se desbloquea el archivo final en alta calidad.']]},
+ cancelar:{t:'Cancelar un contrato',role:'c',kw:['cancel','anular','ya no lo necesito','suspender el rodaje'],steps:[
+  ['En Mis contratos, toca "Cancelar" en el contrato.','contratos','[data-act=cancel]'],
+  ['Escribe por qué cancelas. La página lo clasifica mientras escribes.'],
+  ['Si el talento no cumplió, no pagas tarifa: el mediador lo confirma con pruebas en 72 horas.'],
+  ['Si fue fuerza mayor (lluvia, apagón, enfermedad), no hay tarifa y te sugerimos reprogramar.'],
+  ['Si es decisión tuya, se aplica la escala según cuánto falte para el rodaje: más de 72 h, 0 %; 72 a 24 h, 25 %; menos de 24 h, 50 %; el mismo día, 100 %.']]},
+ disputa:{t:'Reclamar o denunciar a la otra parte',kw:['disputa','reclam','denunci','queja','problema con','incumpl','estafa','no cumplio','no me pago','mediador'],steps:[
+  ['Entra a Mis contratos y busca el contrato del problema.','contratos'],
+  ['Toca "Abrir disputa".','contratos','[data-act=dispute]'],
+  ['Escribe qué pasó con detalles concretos: qué dice el contrato y qué pasó en realidad. Mientras escribes, la página te dice si la queja tiene fundamento.'],
+  ['Al abrirla, el dinero en garantía queda congelado. El contrato, el chat y las entregas se envían como pruebas.'],
+  ['Un mediador de FilmWork responde en un máximo de 72 horas y puede reembolsar, liberar el pago, repartirlo o reprogramar.'],
+  ['Al cerrar el contrato puedes calificar a la otra parte como Positivo o Negativo.']]},
+ pagofuera:{t:'Me piden pagar o cobrar por fuera',kw:['por fuera','fuera de la plataforma','me piden zelle','whatsapp','ahorrar la comision','sin comision','pago directo'],steps:[
+  ['No aceptes. Si pagas o cobras por fuera, pierdes la garantía, las revisiones y la mediación.'],
+  ['El chat del contrato detecta estos mensajes, los marca y avisa al equipo de FilmWork.','contratos','[data-act=chat]'],
+  ['Si insisten, abre una disputa o escríbele al equipo desde aquí con "Hablar con una persona".']]},
+ noresponde:{t:'La otra parte no responde',kw:['no responde','no contesta','desaparecio','no me escribe','ignor'],dyn:()=>isF()?[
+  ['Si ya entregaste y el cliente no responde, no tienes que hacer nada: el pago se libera solo a los 7 días.','contratos'],
+  ['Le enviamos recordatorios al cliente durante esos días.'],
+  ['Si el cliente desaparece antes de depositar una etapa, no empieces esa etapa. Si necesitas ayuda, abre una disputa.']]:[
+  ['Escríbele primero por el chat del contrato.','contratos','[data-act=chat]'],
+  ['Si no responde y está en juego tu dinero o una fecha de rodaje, abre una disputa: el dinero queda congelado mientras el mediador revisa.','contratos','[data-act=dispute]']]},
+ calificar:{t:'Calificar a la otra parte',kw:['calific','reseña','resena','opinion','estrellas','valorar'],steps:[
+  ['Cuando un contrato termina (pagado o cancelado), aparece el botón para calificar en Mis contratos.','contratos'],
+  ['Ves su foto, su nombre y el rol que cumplió. Elige Positivo o Negativo y marca hasta 6 razones.'],
+  ['Las calificaciones van en las dos direcciones: los clientes califican a los talentos y los talentos a los clientes.']]},
+ modo:{t:'Cambiar entre freelancer y cliente',kw:['cambiar de modo','modo cliente','modo freelancer','ambos','las dos'],steps:[
+  ['Si tu cuenta es de los dos tipos, arriba está el selector Freelancer | Cliente.','inicio','#modesw'],
+  ['Cada modo tiene su propio menú, sus contratos y sus avisos.'],
+  ['Si tu cuenta es de un solo tipo, para tener los dos debes crear otra cuenta eligiendo "Las dos cosas".']]}
+};
+const BOTMENU={out:['que_es','registro','proteccion'],f:['pagina','postular','tarifa','entregar','cobrar','disputa','pagofuera','calificar'],c:['pagina','buscar','publicar','contratar','depositar','aprobar','cancelar','disputa']};
+let bot={open:false,msgs:[],g:null,i:0,dot:false};
+const botWho=()=>!ME()?'out':isF()?'f':'c';
+function botMenu(){const k=botWho(),m=[...BOTMENU[k]];if(ME()&&ME().type==='ambos')m.push('modo');return m.map(id=>({l:BOT[id].t,a:'topic',v:id})).concat(ME()?[{l:'Hablar con una persona',a:'human'}]:[])}
+function botAdd(from,html,chips){bot.msgs.push({from,html,chips:chips||[]});if(bot.msgs.length>60)bot.msgs.shift();botPaint()}
+function botPaint(){const b=$('#botbox');if(!b)return;b.classList.toggle('hidden',!bot.open);$('#botbtn').setAttribute('aria-expanded',bot.open);$('#botdot').classList.toggle('hidden',!bot.dot||bot.open);if(!bot.open)return;
+ const L=bot.msgs;$('#botmsgs').innerHTML=L.map((m,i)=>`<div class="flex ${m.from==='me'?'justify-end':'justify-start'}"><div class="max-w-[88%] rounded-2xl px-3 py-2 text-sm ${m.from==='me'?'bg-primary text-white':'bg-low'}">${m.html}</div></div>${i===L.length-1&&m.chips.length?`<div class="flex flex-wrap gap-1.5">${m.chips.map((c,j)=>`<button data-bc="${j}" class="chip !py-1.5 !px-3 border ${c.a==='next'||c.a==='go'||c.a==='tut'?'bg-primary text-white border-primary':'bg-white text-primary border-line hover:bg-primary-container'}">${c.a==='go'?'<span class="ms text-[16px]">near_me</span>':''}${esc(c.l)}</button>`).join('')}</div>`:''}`).join('');
+ const box=$('#botmsgs');box.scrollTop=box.scrollHeight}
+function botGreet(){const u=ME();botAdd('bot',u?`¡Hola, ${esc(u.name.split(' ')[0])}! Soy el asistente de FilmWork. Te explico paso a paso cómo hacer cada cosa${u.type==='ambos'?` en modo <b>${isF()?'Freelancer':'Cliente'}</b>`:''}. ¿Qué quieres aprender?`:'¡Hola! Soy el asistente de FilmWork. Te explico paso a paso cómo registrarte y cómo funciona la plataforma. ¿Por dónde empezamos?',botMenu())}
+function botSteps(){const G=BOT[bot.g];return G.dyn?G.dyn():G.steps}
+function botTopic(id){const G=BOT[id];bot.g=id;bot.i=0;let pre='';
+ if(G.need==='out'&&ME())pre='Ya tienes una cuenta. Igual te cuento cómo es el registro, por si quieres crear otra.<br><br>';
+ if(G.role==='f'&&ME()&&!isF())pre=ME().type==='ambos'?'Esto se hace en modo <b>Freelancer</b>. Cámbialo con el selector de arriba.<br><br>':'Esto lo hacen los freelancers. Te lo explico para que sepas cómo funciona del otro lado.<br><br>';
+ if(G.role==='c'&&ME()&&isF())pre=ME().type==='ambos'?'Esto se hace en modo <b>Cliente</b>. Cámbialo con el selector de arriba.<br><br>':'Esto lo hacen los clientes. Te lo explico para que sepas cómo funciona del otro lado.<br><br>';
+ if(G.role&&!ME())pre='Para hacer esto necesitas una cuenta. Te lo explico igual.<br><br>';
+ botStep(pre+`<b>${esc(G.t)}</b> · ${botSteps().length} pasos<br><br>`)}
+function botStep(pre=''){const S_=botSteps(),st=S_[bot.i],n=S_.length,last=bot.i===n-1,ch=[];
+ if(st[1]&&ME()&&!['registro'].includes(st[1]))ch.push({l:'Llévame ahí',a:'go'});if(st[1]==='registro'&&!ME())ch.push({l:'Llévame ahí',a:'go'});if(st[3]==='tut'&&ME())ch.push({l:'Abrir el tutorial con simulación',a:'tut'});
+ ch.push(last?{l:'¡Listo! Ver otros temas',a:'menu'}:{l:`Siguiente paso (${bot.i+2}/${n})`,a:'next'});if(!last)ch.push({l:'Otros temas',a:'menu'});
+ botAdd('bot',`${pre}<span class="text-xs font-semibold text-primary">Paso ${bot.i+1} de ${n}</span><br>${esc(st[0])}`,ch)}
+function botGo(){const st=botSteps()[bot.i];let sel=st[2];const h=st[1];if(h&&location.hash!=='#'+h)location.hash=h;else render();
+ bot.open=false;bot.dot=true;botPaint();toast('Toca "Ayuda" para seguir con la guía')
+ setTimeout(()=>{if(sel==='NAV')sel=innerWidth>=1024?'#nav':'#bnav';const el=sel&&[...document.querySelectorAll(sel)].find(x=>x.getBoundingClientRect().width>0);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('bot-hl');setTimeout(()=>el.classList.remove('bot-hl'),3600)}else if(sel)toast('No encontré ese botón en esta vista; puede que aún no tengas contratos para usarlo.');else scrollTo({top:0,behavior:'smooth'})},250)}
+function botAnswer(txt){const t=nrm(txt);if(/^(hola|buenas|hey|saludos|buenos dias|buenas tardes|buenas noches)\b/.test(t)&&t.length<25){botGreet();return}
+ if(/(gracias|listo|perfecto|ok$|vale$)/.test(t)&&t.length<25){botAdd('bot','¡Con gusto! Si necesitas algo más, aquí estoy.',botMenu());return}
+ if(/(persona|humano|agente|soporte|asesor|hablar con alguien)/.test(t)){botHuman();return}
+ const pool=[...new Set([...BOTMENU[botWho()],'que_es','proteccion','disputa','pagofuera','noresponde','calificar','modo','registro'])];
+ const sc=pool.map(id=>[id,BOT[id].kw.reduce((a,k)=>a+(t.includes(nrm(k))?k.length:0),0)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+ if(!sc.length){botAdd('bot','No estoy seguro de haber entendido. Elige uno de estos temas o escribe tu pregunta con otras palabras:',botMenu());return}
+ if(sc.length>1&&sc[1][1]>=sc[0][1]*.8){botAdd('bot','Creo que te refieres a uno de estos temas:',sc.slice(0,3).map(([id])=>({l:BOT[id].t,a:'topic',v:id})).concat([{l:'Otros temas',a:'menu'}]));return}
+ botTopic(sc[0][0])}
+function botHuman(){if(!ME()){botAdd('bot','Para escribirle al equipo necesitas una cuenta. Mientras tanto, pregúntame lo que quieras.',botMenu());return}
+ botAdd('bot',`Cuéntale al equipo de FilmWork qué necesitas. Te responderán por la campana de notificaciones.<form data-bf="human" class="mt-2 flex flex-col gap-2"><textarea name="m" rows="3" required maxlength="500" class="inp !text-sm" placeholder="Describe tu duda o problema"></textarea><button class="btn btn-p !min-h-[36px]">Enviar al equipo</button></form>`,[{l:'Mejor no, ver temas',a:'menu'}])}
+function botToggle(open){bot.open=open??!bot.open;if(bot.open){bot.dot=false;if(!bot.msgs.length)botGreet()}botPaint();if(bot.open)setTimeout(()=>{const i=$('#botin');if(i&&innerWidth>=640)i.focus()},50)}
+document.addEventListener('click',e=>{if(e.target.closest('#botbtn')){botToggle();return}if(e.target.closest('#botclose')){botToggle(false);return}
+ const c=e.target.closest('[data-bc]');if(!c)return;const last=bot.msgs[bot.msgs.length-1],ch=last.chips[+c.dataset.bc];if(!ch)return;
+ if(ch.a!=='go')botAdd('me',esc(ch.l));
+ if(ch.a==='topic')botTopic(ch.v);else if(ch.a==='next'){bot.i++;botStep()}else if(ch.a==='menu')botAdd('bot','¿Qué más quieres aprender?',botMenu());else if(ch.a==='go')botGo();else if(ch.a==='tut'){botToggle(false);openTutMenu()}else if(ch.a==='human')botHuman()});
+document.addEventListener('submit',e=>{const f=e.target;if(f.id==='botform'){e.preventDefault();const v=f.q.value.trim();if(!v)return;f.q.value='';botAdd('me',esc(v));setTimeout(()=>botAnswer(v),250);return}
+ if(f.dataset.bf==='human'){e.preventDefault();const m=f.m.value.trim();if(m.length<10){toast('Escribe un poco más (mínimo 10 caracteres)');return}createCase({type:'reporte',cid:null,by:isF()?'f':'c',txt:m,who:who(),name:ME().name,v:'Mensaje desde el asistente'});save();bot.msgs=bot.msgs.map(x=>x.html.includes('data-bf="human"')?{...x,html:'Le escribiste al equipo de FilmWork ✓',chips:[]}:x);botAdd('bot','Listo, tu mensaje llegó al equipo. Te responderán por la campana de notificaciones, normalmente en menos de 72 horas.',botMenu())}});
+
+/* ===================== TUTORIAL: SIMULACIÓN GUIADA ===================== */
+let sim=null,simTimer=null;
+const SIMNAME={registro:'Registro guiado',cliente:'Simulación · Cliente',freelancer:'Simulación · Freelancer'};
+const simC=()=>sim&&S.contracts.find(c=>c.id===sim.d.cid);
+const modalHas=sel=>$('#modal').open&&!!$('#mbody '+sel);
+function simLater(fn,ms=1300){setTimeout(()=>{if(!sim)return;fn();save();render()},ms)}
+function simDeliver(name){const c=simC(),st=c.stages[cur(c)];st.s='revision';c.days=7;c.deliv.push(name);notify(`${T(c.talent).name} (simulada) subió "${name}" en "${c.title}". Revísalo.`,who());toast(`${T(c.talent).name.split(' ')[0]} (simulada) subió una entrega`)}
+function openTutMenu(){const u=ME();if(u){u.tut=true;save()}
+ const opt=(act,v,i,t,d)=>`<button data-act="${act}" data-v="${v}" class="w-full text-left flex gap-3 items-start p-4 rounded-xl border-2 border-line hover:border-primary hover:bg-primary-container"><span class="ms text-primary text-[30px]">${i}</span><span><b class="font-display">${t}</b><span class="block text-sm text-muted">${d}</span></span></button>`;
+ const L=[];
+ if(!u)L.push(opt('simgo','registro','how_to_reg','Registro guiado','Te acompaño mientras creas tu cuenta, sección por sección.'));
+ else{L.push(opt('quicktour','','explore','Recorrido rápido (1 minuto)','Te muestro dónde está cada cosa de tu página.'));
+  if(u.type!=='freelancer')L.push(opt('simgo','cliente','movie_creation','Simulación como cliente (5 minutos)','Contratas a una editora simulada: pides cotización, firmas, depositas, pides cambios, apruebas, abres una disputa de prueba y calificas.'));
+  if(u.type!=='cliente')L.push(opt('simgo','freelancer','videocam','Simulación como freelancer (5 minutos)','Una productora simulada te contrata: defines tus condiciones, te postulas, entregas, recibes cambios, cobras, retiras y calificas.'))}
+ openM(`<h2 class="font-display font-bold text-xl">¿Cómo quieres aprender?</h2><p class="text-sm text-muted mt-1">${u?'En la simulación haces cada paso tú mismo con datos de prueba. Al terminar, todo vuelve a como estaba.':'Primero crea tu cuenta. Después te ofrecemos una simulación completa.'}</p><div class="flex flex-col gap-2 mt-4">${L.join('')}</div><div class="flex justify-end mt-4"><button data-act="close" class="btn btn-o">Ahora no</button></div>`)}
+/* --- guiones --- */
+function SIM_REG(){const txt={tipo:['Elige el tipo de cuenta','Toca una de las tres opciones: ser freelancer, ser cliente o las dos cosas. Luego toca Continuar.'],freelancer:['Tu trabajo','Marca tus servicios por sector (usa el buscador o "Otra cosa" si no está el tuyo). Elige tu rol principal, tu experiencia, si tienes equipo, cómo trabajas y tu tarifa base: te mostramos el rango normal de tu rol. Luego toca Continuar.'],cliente:['Lo que necesitas','Cuéntanos quién eres (persona, emprendimiento, empresa o productora), el nombre de tu marca si tienes, qué necesitas producir, cada cuánto y tu presupuesto aproximado. Luego toca Continuar.'],datos:['Tus datos personales','Nombre, apellido, cédula, fecha de nacimiento (debes ser mayor de 18), celular venezolano (ej.: 0412 1234567), correo, ciudad y una contraseña de 8 caracteres o más. Acepta los términos y toca Continuar.'],pagos:['Cómo cobrar o pagar','Elige uno o varios métodos: Pago Móvil, Zelle, Binance o transferencia, y completa sus datos. Solo se guardan los últimos 4 dígitos. Luego toca Continuar.'],listo:['Revisa y confirma','Revisa el resumen. Si algo está mal, toca Atrás. Si todo está bien, toca Crear cuenta y empezar.']};
+ const k=()=>{const r=reg();return regSteps(r)[r.step]||'tipo'};
+ return [{t:'Vamos a crear tu cuenta',d:'Te acompaño en cada sección del registro. Lo que escribas aquí es real: al final tendrás tu cuenta lista.',go:'registro'},
+  {dock:true,key:()=>k(),t:()=>txt[k()][0],d:()=>txt[k()][1],wait:()=>!!ME()}]}
+function SIM_CLI(){return [
+ {t:'Simulación como cliente',d:'Vas a contratar a Valeria Mendoza, una editora de prueba. Ella responderá sola, como si fuera real. Nada de esto se guarda: al terminar, todo vuelve a como estaba.',enter:()=>{S.filter={};S.draft=null}},
+ {go:'talentos',sel:'form[data-form=filter]',t:'Busca talento',d:'Aquí filtras por rol, ciudad, presupuesto máximo o equipo propio. También puedes escribir un nombre.'},
+ {go:'talentos',sel:'a[href="#talento-valeria"]',t:'Abre un perfil',d:'Toca "Editor" en la tarjeta de Valeria para ver su perfil completo.',wait:()=>location.hash==='#talento-valeria'},
+ {sel:'main .card',t:'Su perfil',d:'Aquí ves su reel (con marca de agua), sus roles con tarifas, su equipo, sus créditos verificados por productoras y las reseñas de otros clientes.'},
+ {sel:'[data-act=quote]',t:'Pide una cotización',d:'Toca "Solicitar cotización" para armar tu encargo con todas sus especificaciones.',wait:()=>location.hash==='#contrato',enter:()=>{S.ptab='Editor'}},
+ {sel:'form[data-form=draft]',t:'Paso 1 · Entregables',d:'El talento y el rol quedan fijos. Elige el tipo de video, la calidad (de las que ofrece Valeria), la plataforma, las fechas y tu presupuesto. Después toca Siguiente.',wait:()=>S.draft&&S.draft.step>=2},
+ {sel:'form[data-form=draft]',t:'Paso 2 · Etapas de pago',d:'Reparte el total en Preproducción, Rodaje y Edición (deben sumar 100 %). Cada etapa se deposita antes de empezarla. Toca Siguiente.',wait:()=>S.draft&&S.draft.step>=3},
+ {sel:'form[data-form=draft]',t:'Paso 3 · Condiciones del talento',d:'Revisiones incluidas, precio de la ronda extra, jornada, hora extra, escala de cancelación y derecho a portafolio. Las define Valeria y no se pueden cambiar. Toca Siguiente.',wait:()=>S.draft&&S.draft.step>=4},
+ {sel:'[data-act=sign]',t:'Paso 4 · Firma y deposita',d:'Revisa el resumen y toca "Aceptar y depositar fondos". Firmas el contrato y depositas la primera etapa en garantía.',enter:()=>{sim.d.before=S.contracts.map(c=>c.id)},wait:()=>{const c=S.contracts.find(c=>!sim.d.before.includes(c.id));if(c)sim.d.cid=c.id;return !!c}},
+ {go:'contratos',sel:()=>`[data-act=chat][data-id=${sim.d.cid}]`,selUp:true,t:'Tu contrato está activo',d:'Preproducción quedó "En curso · fondos asegurados". Valeria ya puede trabajar sin miedo a no cobrar, y tú solo pagas lo que apruebes.',enter:()=>simLater(()=>simDeliver('guion_tecnico_v1.pdf'),2500)},
+ {go:'contratos',sel:()=>`[data-act=changes][data-id=${sim.d.cid}]`,t:'Valeria entregó',d:'Te llegó su primera entrega (con marca de agua). Pide un cambio para ver cómo funciona: toca "Pedir cambios", escribe qué quieres ajustar y envía.',wait:()=>{const c=simC();return c&&c.revUsed>=1}},
+ {go:'contratos',sel:()=>`[data-act=approve][data-id=${sim.d.cid}]`,t:'Aprueba la entrega',d:'Se usó 1 de tus rondas de revisión. Valeria está corrigiendo… En unos segundos vuelve a entregar. Cuando aparezca, toca "Aprobar y liberar".',enter:()=>simLater(()=>simDeliver('guion_tecnico_v2.pdf'),2200),wait:()=>{const c=simC();return c&&c.stages[0].s==='pagado'}},
+ {go:'contratos',sel:()=>`[data-act=deposit][data-id=${sim.d.cid}]`,t:'Deposita la siguiente etapa',d:'El pago de Preproducción se liberó a Valeria. Ella no empieza el rodaje hasta que deposites esa etapa. Toca "Depositar etapa Rodaje".',wait:()=>{const c=simC();return c&&c.stages[1].s==='asegurado'}},
+ {go:'contratos',sel:()=>`[data-act=dispute][data-id=${sim.d.cid}]`,t:'Si algo sale mal: disputa',d:'Toca "Abrir disputa" para ver cómo se reclama (no hace falta enviarla).',wait:()=>modalHas('form[data-form=dispute]')},
+ {sel:'#mbody textarea[name=m]',t:'Escribe tu reclamo',d:'Prueba escribir "la entrega está en 720p y el contrato dice 4K" o "no me gusta el estilo", y mira cómo la página te dice si tu queja tiene fundamento. Cuando termines, toca Siguiente.',leave:()=>closeM()},
+ {go:'contratos',sel:()=>`[data-act=cancel][data-id=${sim.d.cid}]`,t:'Cancelar',d:'Con "Cancelar" escribes el motivo y la página calcula cuánto le toca al talento: nada si él falló o fue fuerza mayor, y una escala según las horas que falten para el rodaje si es decisión tuya.'},
+ {go:'contratos',sel:()=>`[data-act=rate][data-id=${sim.d.cid}]`,t:'El trabajo terminó',d:'Adelantamos el tiempo: el rodaje y la edición salieron bien y aprobaste todo. Ahora califica a Valeria: toca el botón, elige Positivo o Negativo y marca las razones.',enter:()=>{const c=simC();c.stages.forEach(s=>s.s='pagado');c.status='pagado';c.days=null;c.deliv.push('master_final.mov');save();render()},wait:()=>{const c=simC();return c&&!!c.rateC}},
+ {go:'contratos',sel:()=>`[data-act=final][data-id=${sim.d.cid}]`,t:'Tu archivo final',d:'Con el contrato 100 % pagado se desbloquea el archivo en alta calidad y sin marca de agua.'},
+ {go:'inicio',sel:'[data-tut=publish]',t:'Otra forma de contratar',d:'Si no sabes a quién contratar, publica un proyecto: describes lo que necesitas, eliges el rol por sectores y el presupuesto, y los talentos te envían propuestas. Postularse es gratis para ellos.'},
+ {t:'¡Terminaste la simulación!',d:'Ya sabes buscar talento, armar un encargo con sus especificaciones y términos, depositar por etapas, pedir cambios, aprobar, reclamar y calificar. Al tocar Terminar, todo lo de prueba se borra. Si tienes dudas, toca "Ayuda" abajo a la derecha.',end:true}]}
+function SIM_FRE(){const role=()=>(myRoles()[0]||'Editor');return [
+ {t:'Simulación como freelancer',d:'Una productora de prueba te va a contratar y responderá sola, como si fuera real. Nada de esto se guarda: al terminar, todo vuelve a como estaba.',enter:()=>{S.jf='';S.jq='';if(!S.jobs.some(j=>j.id==='jsim'))S.jobs.unshift({id:'jsim',title:'Video para lanzamiento (prueba)',desc:'Necesitamos un video corto para redes sociales.',role:role(),city:ME().city||'Caracas',min:150,max:300,client:'Productora Demo',verified:true,pays:100,funded:true,jornada:8,extra:20,meals:true,equipo:''})}},
+ {go:'mi-perfil',sel:'form[data-form=rate]',t:'Tu tarifa',d:'Aquí defines cuánto cobras y si es por hora, por día o por proyecto. Te mostramos el rango normal de tu rol para que no cobres de menos.'},
+ {go:'mi-perfil',sel:'form[data-form=cond]',t:'Tus condiciones de trabajo',d:'Rondas de revisión incluidas, precio de la ronda extra, jornada máxima, hora extra y las calidades que ofreces (una por línea). El cliente las ve y no puede cambiarlas.'},
+ {go:'convocatorias',sel:'[data-act=apply][data-id=jsim]',t:'Postúlate a un trabajo',d:'Esta convocatoria de prueba tiene el sello "Fondos asegurados" y un cliente verificado. Toca "Aplicar".',wait:()=>modalHas('form[data-form=apply]')},
+ {sel:'#mbody form',t:'Tu propuesta',d:'Escribe por qué eres la persona indicada y tu precio: abajo ves cuánto recibirás después de la comisión del 8 %. Toca "Enviar propuesta". Postularte es gratis.',wait:()=>!!S.applied[FID()+':jsim']},
+ {t:'¡Te eligieron!',d:'La productora aceptó tu propuesta, firmó el contrato y depositó la Preproducción en garantía. Vamos a verlo.',enter:()=>{const t=T(FID()),k=getC(t);S.contracts.unshift({id:'csim',title:'Video para lanzamiento (prueba)',rodaje:'2026-12-20',client:'Productora Demo',talent:FID(),role:role(),total:300,revMax:Math.max(1,k.rev),revUsed:0,extra:k.extra,calidad:getQ(t)[0],stages:[{n:'Preproducción',p:30,s:'asegurado'},{n:'Rodaje',p:40,s:'pendiente'},{n:'Edición',p:30,s:'pendiente'}],deliv:[],days:null,status:'activo',chat:[{f:'c',t:'¡Hola! Te elegimos. Ya depositamos la preproducción.'}]});sim.d.cid='csim';notify('Productora Demo te contrató: "Video para lanzamiento (prueba)". Fondos de Preproducción asegurados.',who())}},
+ {go:'contratos',sel:'[data-act=upload][data-id=csim]',t:'Sube tu entrega',d:'Ves "Fondos asegurados": ya puedes trabajar. Toca "Subir entrega" y elige cualquier archivo (en la computadora también puedes arrastrarlo). El cliente lo verá con marca de agua.',wait:()=>{const c=simC();return c&&c.stages[0].s==='revision'&&c.revUsed===0}},
+ {go:'contratos',sel:'[data-act=chat][data-id=csim]',t:'El cliente pidió un cambio',d:'Esperando la respuesta del cliente… Cuando llegue, abre el "Chat" para leerla.',enter:()=>simLater(()=>{const c=simC();c.revUsed=1;c.stages[0].s='asegurado';c.days=null;c.chat.push({f:'c',t:'Nos gusta, pero cambia la música del inicio, por favor.'});notify('Productora Demo pidió cambios (ronda 1).',who());toast('El cliente (simulado) pidió un cambio')},2000),wait:()=>modalHas('form[data-form=chat]')},
+ {sel:'#mbody form[data-form=chat] input',t:'Chat protegido',d:'Aquí hablas con el cliente y todo queda como prueba. Escribe "te paso mi zelle" para ver la alerta de pago por fuera (no hace falta enviarlo). Luego toca Siguiente.',leave:()=>closeM()},
+ {go:'contratos',sel:'[data-act=upload][data-id=csim]',t:'Corrige y vuelve a entregar',d:'Se usó 1 de tus rondas de revisión. Sube la versión corregida.',wait:()=>{const c=simC();return c&&c.stages[0].s==='revision'&&c.revUsed>=1}},
+ {go:'contratos',sel:'form[data-form=withdraw]',t:'¡Te pagaron!',d:'Esperando que el cliente apruebe… Cuando lo haga, el pago llega a tu saldo (menos el 8 %). Elige un método y toca "Retirar".',enter:()=>{sim.d.h=wal(FID()).hist.length;simLater(()=>{const c=simC();releaseStage(c,false);toast('El cliente (simulado) aprobó tu entrega');setTimeout(()=>{if(!sim)return;const c2=simC();c2.stages[1].s='asegurado';notify('Productora Demo depositó la etapa Rodaje.',who());save();render()},1500)},2000)},wait:()=>wal(FID()).hist.length>sim.d.h},
+ {go:'contratos',sel:'[data-act=upload][data-id=csim]',t:'Siguiente etapa: Rodaje',d:'El cliente ya depositó el Rodaje. Sube tu entrega de esta etapa.',wait:()=>{const c=simC();return c&&c.stages[1].s==='revision'}},
+ {go:'contratos',sel:'[data-act=day][data-id=csim]',t:'¿Y si el cliente no responde?',d:'Esta vez el cliente no responde. Toca "Simular 1 día" varias veces: al llegar al día 7, el pago se libera solo.',wait:()=>{const c=simC();return c&&c.stages[1].s==='pagado'}},
+ {go:'contratos',sel:'[data-act=dispute][data-id=csim]',t:'Si algo sale mal: disputa',d:'Con "Abrir disputa" reclamas si el cliente pide trabajo fuera del contrato, no deposita o quiere pagarte por fuera. Un mediador responde en 72 horas.',enter:()=>simLater(()=>{const c=simC();c.stages[2].s='asegurado'},600)},
+ {go:'contratos',sel:'[data-act=rate][data-id=csim]',t:'El trabajo terminó',d:'Adelantamos el tiempo: entregaste la edición y el cliente la aprobó. Ahora califica al cliente: toca el botón, elige Positivo o Negativo y marca las razones.',enter:()=>{const c=simC();c.stages.forEach(s=>s.s='pagado');c.status='pagado';c.days=null;save();render()},wait:()=>{const c=simC();return c&&!!c.rateF}},
+ {t:'¡Terminaste la simulación!',d:'Ya sabes definir tus condiciones, postularte, entregar, recibir cambios, cobrar, retirar, reclamar y calificar. Al tocar Terminar, todo lo de prueba se borra. Si tienes dudas, toca "Ayuda" abajo a la derecha.',end:true}]}
+/* --- motor --- */
+function simStart(kind){closeM();if(tut)endTut();if(kind==='registro'){S.reg=null;sim={kind,i:0,d:{},steps:SIM_REG()}}
+ else{const snap=JSON.stringify(S);try{localStorage.setItem('fw-sim-snap',snap)}catch(e){}sim={kind,i:0,d:{},snap,role0:S.role,steps:kind==='cliente'?SIM_CLI():SIM_FRE()};if(ME().type==='ambos')S.role=kind}
+ bot.open=false;botPaint();simEnter();clearInterval(simTimer);simTimer=setInterval(simTick,300)}
+function simEnter(){const s=sim.steps[sim.i];if(s.go&&location.hash!=='#'+s.go)location.hash=s.go;if(s.enter)s.enter();save();render();sim.key=null;setTimeout(()=>{simPaint(true);const el=simEl();if(el)el.scrollIntoView({block:'center',behavior:'smooth'})},120)}
+function simNext(){const s=sim.steps[sim.i];if(s.leave)s.leave();if(s.end||sim.i>=sim.steps.length-1)return simEnd(true);sim.i++;simEnter()}
+function simEnd(done){clearInterval(simTimer);const k=sim.kind,snap=sim.snap;sim=null;$('#sim').innerHTML='';$('#sim').classList.add('hidden');
+ if(snap){const uid=S.uid;S=JSON.parse(snap);S.uid=uid;const u=ME();if(u)u.tut=true;try{localStorage.removeItem('fw-sim-snap')}catch(e){}closeM();save();if(location.hash!=='#inicio')location.hash='inicio';render();toast(done?'¡Simulación terminada! Todo lo de prueba se borró.':'Saliste de la simulación. Todo volvió a como estaba.')}
+ else render()}
+function simEl(){if(!sim)return null;const s=sim.steps[sim.i];let sel=typeof s.sel==='function'?s.sel():s.sel;if(!sel)return null;const el=[...document.querySelectorAll(sel)].find(x=>x.getBoundingClientRect().width>0);return el?(s.selUp?el.closest('article')||el:el):null}
+function simTick(){if(!sim)return;const s=sim.steps[sim.i];if(s.wait&&s.wait()){if(sim.kind==='registro'&&ME())return simEnd(true);return simNext()}if(s.key&&s.key()!==sim.key)simPaint(true);else simPaint(false)}
+function simPaint(full){const o=$('#sim'),s=sim.steps[sim.i],n=sim.steps.length,el=simEl(),sel=typeof s.sel==='function'?s.sel():s.sel,missing=sel&&!el&&!s.wait,lost=sel&&!el&&s.go&&location.hash!=='#'+s.go,txt=v=>typeof v==='function'?v():v,pad=8,W=Math.min(360,innerWidth-24);
+ if(s.key)sim.key=s.key();
+ if(full||!$('#simcard')){o.classList.remove('hidden');o.innerHTML=`${sim.snap?`<div class="pointer-events-auto fixed top-0 inset-x-0 z-[3] bg-amber-300 text-ink text-sm font-semibold flex flex-wrap items-center justify-center gap-x-3 py-1.5 px-3"><span class="ms text-[18px]">science</span>Modo simulación: nada de lo que hagas aquí es real<button data-sa="exit" class="underline">Salir de la simulación</button></div>`:''}<div id="simspot" class="fixed rounded-xl pointer-events-none hidden" style="box-shadow:0 0 0 9999px rgba(20,22,58,.45);outline:3px solid #a5b4fc;transition:all .2s"></div>
+  <div id="simcard" class="fixed card p-5 pointer-events-auto" style="width:${W}px" role="dialog" aria-live="polite" aria-label="${esc(SIMNAME[sim.kind])}"><p class="text-xs text-primary font-semibold">${esc(SIMNAME[sim.kind])} · Paso ${sim.i+1} de ${n}</p><h3 class="font-display font-bold text-lg mt-1">${esc(txt(s.t))}</h3><p class="text-sm text-muted mt-1">${esc(txt(s.d))}</p>
+  <div id="simextra"></div><div class="flex gap-1 mt-3" aria-hidden="true">${sim.steps.map((_,i)=>`<span class="h-1.5 flex-1 rounded-full ${i<=sim.i?'bg-primary':'bg-line'}"></span>`).join('')}</div>
+  <div class="flex items-center justify-between gap-2 mt-4">${s.end?'<span></span>':sim.snap?'<button data-sa="exit" class="text-sm text-muted underline">Salir</button>':'<button data-sa="exit" class="text-sm text-muted underline">Cerrar guía</button>'}${s.wait?`<div class="flex items-center gap-2"><span class="text-xs text-primary font-semibold flex items-center gap-1"><span class="ms text-[18px] animate-pulse">touch_app</span>Hazlo tú, te espero</span>${sim.kind!=='registro'?'<button data-sa="skip" class="text-xs text-muted underline">Saltar</button>':''}</div>`:`<button data-sa="next" class="btn btn-p !min-h-[38px]">${s.end?'Terminar':'Siguiente'}</button>`}</div></div>`}
+ const ex=$('#simextra');const exh=lost?'<button data-sa="back" class="btn btn-o w-full mt-3 !min-h-[36px]"><span class="ms">undo</span>Volver a donde estábamos</button>':(sel&&!el&&s.wait)?'<p class="text-xs text-muted mt-2">Esperando que aparezca el botón…</p>':'';if(ex.innerHTML!==exh)ex.innerHTML=exh;
+ const sp=$('#simspot'),card=$('#simcard');let r=el?el.getBoundingClientRect():null;const H=card.offsetHeight||220;let left,top;
+ if(r&&!s.dock){const vt=Math.max(r.top,0),vb=Math.min(r.bottom,innerHeight);sp.classList.remove('hidden');Object.assign(sp.style,{left:r.left-pad+'px',top:vt-pad+'px',width:r.width+2*pad+'px',height:Math.max(0,vb-vt)+2*pad+'px'});
+  const inModal=el.closest('#modal');if(inModal&&innerWidth>=1100){const m=inModal.getBoundingClientRect();left=Math.max(12,m.left-W-16);top=Math.min(Math.max(12,r.top),innerHeight-H-12)}
+  else{left=Math.min(Math.max(12,r.left+r.width/2-W/2),innerWidth-W-12);top=vb+pad+12+H<innerHeight?vb+pad+12:vt-pad-12-H>12?vt-pad-12-H:innerHeight-H-12}}
+ else{sp.classList.add('hidden');if(s.dock||sel){left=innerWidth>=1024?16:(innerWidth-W)/2;top=innerHeight-H-(innerWidth>=1024?16:84)}else{left=(innerWidth-W)/2;top=Math.max(12,innerHeight/2-H/2)}}
+ card.style.left=left+'px';card.style.top=top+'px';if(!s.dock&&!sel&&!r){sp.classList.add('hidden')}
+ if(!el&&!sel&&!s.dock){sp.classList.remove('hidden');Object.assign(sp.style,{left:'50%',top:'50%',width:'0px',height:'0px',outline:'none'})}else sp.style.outline='3px solid #a5b4fc'}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-sa]');if(!a||!sim)return;const v=a.dataset.sa;
+ if(v==='next')simNext();else if(v==='skip'){sim.i++;if(sim.i>=sim.steps.length)return simEnd(true);simEnter()}else if(v==='exit')simEnd(false);else if(v==='back'){const s=sim.steps[sim.i];location.hash=s.go}});
+addEventListener('resize',()=>sim&&simPaint(false));
 
 /* ---------- render ---------- */
 function render(){let h=(location.hash||'#inicio').slice(1),view=h,arg;
@@ -754,20 +1044,24 @@ document.addEventListener('click',e=>{
  switch(act){
  case 'mode':S.role=v;ME().lastMode=v;S.draft=null;S.jf='';S.jq='';after(v==='cliente'?'Modo Cliente':'Modo Freelancer','inicio');break;
  case 'accounts':accountsM();break;
- case 'login':{const u=S.users.find(x=>x.id===id);if([u.talentId&&'f:'+u.talentId,u.clientName&&'c:'+u.clientName].some(k=>k&&S.sanc[k]==='suspendido')){toast('Esta cuenta está suspendida. Escribe a soporte.');break}S.uid=id;S.role=u.type==='cliente'?'cliente':u.type==='ambos'?(u.lastMode||'freelancer'):'freelancer';S.draft=null;S.jf='';S.jq='';S.filter={};closeM();save();if(location.hash!=='#inicio')location.hash='inicio';render();toast('Sesión iniciada: '+u.name);if(!u.tut)setTimeout(startTut,150);break}
+ case 'login':{const u=S.users.find(x=>x.id===id);if([u.talentId&&'f:'+u.talentId,u.clientName&&'c:'+u.clientName].some(k=>k&&S.sanc[k]==='suspendido')){toast('Esta cuenta está suspendida. Escribe a soporte.');break}S.uid=id;S.role=u.type==='cliente'?'cliente':u.type==='ambos'?(u.lastMode||'freelancer'):'freelancer';S.draft=null;S.jf='';S.jq='';S.filter={};closeM();save();if(location.hash!=='#inicio')location.hash='inicio';render();toast('Sesión iniciada: '+u.name);if(!u.tut)setTimeout(openTutMenu,150);break}
  case 'logout':S.uid=null;closeM();after('Sesión cerrada','bienvenida');break;
  case 'newacc':S.uid=null;S.reg=null;closeM();after('','registro');break;
  case 'regcancel':S.reg=null;after('','bienvenida');break;
  case 'regback':{const f=$('form[data-form=reg]');if(f)readReg(f);reg().step=Math.max(0,reg().step-1);reg().err={};render();scrollTo(0,0);break}
  case 'regdone':createAccount(v);break;
- case 'tutorial':if(!ME()){toast('Crea tu cuenta o entra con una para ver el tutorial');break}startTut();break;
+ case 'asbref':sbList(sbTok).then(r=>{sbRows=r;sbErr='';render();toast('Registros actualizados')}).catch(x=>{sbErr=x.message;if(/venci/.test(x.message))sbTok=null;render()});break;
+ case 'asbout':sbTok=null;sbRows=null;sbErr='';render();break;
+ case 'tutorial':openTutMenu();break;
+ case 'simgo':simStart(v);break;
+ case 'quicktour':closeM();startTut();break;
  case 'admout':audit('Salió del panel');S.staffUid=null;after('Saliste del panel','inicio');break;
  case 'af':S.af=v;after();break;
  case 'atab':S.atab=v;after();break;
  case 'atake':{const k=S.cases.find(x=>x.id===id),me=STAFF();if(!me)break;k.assignee=me.id;k.status='en_revision';k.log.push({t:Date.now(),who:me.name,text:'Tomó el caso'});audit('Tomó el caso',k.id);after('Caso asignado a ti');break}
  case 'aapprove':{const k=S.cases.find(x=>x.id===id),me=STAFF();if(!can('aprobar')||k.decision.by===me.id)break;k.decision.approvedBy=me.name;audit('Aprobó la decisión: '+DECL[k.decision.kind],k.id);applyDecision(k);after('Decisión aprobada y aplicada');break}
  case 'areject':{const k=S.cases.find(x=>x.id===id),me=STAFF();if(!can('aprobar'))break;k.log.push({t:Date.now(),who:me.name,text:'Rechazó la decisión propuesta: '+DECL[k.decision.kind]});audit('Rechazó una decisión',k.id);k.decision=null;k.status='en_revision';after('Decisión rechazada: el caso vuelve a revisión');break}
- case 'aclose':{const k=S.cases.find(x=>x.id===id),me=STAFF(),c=S.contracts.find(x=>x.id===k.cid);k.status='cerrado';if(c.status==='disputa')c.status='activo';k.log.push({t:Date.now(),who:me.name,text:'Cerró el caso sin acción'});const m=`FilmWork cerró el caso de "${c.title}" sin cambios. El contrato sigue activo.`;notify(m,'c:'+c.client);notify(m,'f:'+c.talent);audit('Cerró el caso sin acción',k.id);after('Caso cerrado');break}
+ case 'aclose':{const k=S.cases.find(x=>x.id===id),me=STAFF(),c=S.contracts.find(x=>x.id===k.cid);if(!me)break;k.status=c?'cerrado':'resuelto';k.log.push({t:Date.now(),who:me.name,text:c?'Cerró el caso sin acción':'Marcó el mensaje como resuelto'});if(c){if(c.status==='disputa')c.status='activo';const m=`FilmWork cerró el caso de "${c.title}" sin cambios. El contrato sigue activo.`;notify(m,'c:'+c.client);notify(m,'f:'+c.talent)}else notify('FilmWork Soporte marcó tu consulta como resuelta. Si necesitas algo más, escríbenos desde Ayuda.',k.who);audit(c?'Cerró el caso sin acción':'Resolvió un mensaje del asistente',k.id);after(c?'Caso cerrado':'Mensaje resuelto');break}
  case 'asanc':{if(!can('sancionar'))break;const key=a.dataset.k;if(v)S.sanc[key]=v;else delete S.sanc[key];audit(v?`Marcó a ${key.slice(2)} como ${v}`:`Quitó la medida a ${key.slice(2)}`,key);if(v)notify(v==='suspendido'?'Tu cuenta fue suspendida por FilmWork. Escribe a soporte si crees que es un error.':'Recibiste una advertencia de FilmWork por incumplir las reglas de la plataforma.',key);after(v?'Medida aplicada':'Medida retirada');break}
  case 'averify':{if(!can('verificar'))break;const key=a.dataset.k;if(key.startsWith('f:')){const t=T(key.slice(2));if(t)t.verif=true}else{const u=S.users.find(x=>x.clientName===key.slice(2));if(u)u.verif=true}audit('Verificó a '+key.slice(2),key);notify('¡Tu perfil fue verificado por FilmWork!',key);after('Usuario verificado');break}
  case 'acopy':navigator.clipboard.writeText(v).then(()=>toast('Código copiado')).catch(()=>toast('Cópialo a mano: '+v));break;
